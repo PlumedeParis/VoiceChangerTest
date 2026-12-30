@@ -142,7 +142,7 @@ function draw(c, clip, head = 0) {
     }
   }
 }
-const tone = (f) => Math.max(0, Math.min(1, Math.log2((f || 103) / 65) / 2.4));
+const tone = (f) => Math.max(0, Math.min(1, Math.log2((f || 103) / 65) / 3.3));
 function block(g, x, f0, level, H, B, colour) {
   if (level < 0.05) { g.fillStyle = '#ffffff22'; g.fillRect(x + 1, H - 6, B - 2, 4); return; }
   const y = Math.round((1 - tone(f0)) * (H - 40) / 4) * 4 + 16, h = 4 + Math.round(level * 5) * 4; g.fillStyle = colour; g.fillRect(x + 1, y - h / 2, B - 2, h); g.fillStyle = '#0004'; g.fillRect(x + 1, y + h / 2 - 3, B - 2, 3);
@@ -217,7 +217,7 @@ addEventListener('dragover', (e) => { e.preventDefault(); document.body.classLis
 addEventListener('drop', (e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) { if ($('studio').hidden) show('studio'); openFile(f); } });
 
 // --- stage --------------------------------------------------------------------
-const sense = () => ({ level: face.level || 0, mouth: face.mouth || 0, pitch: tone(face.f0) * 2 - 0.55, busy: !!worker });
+const sense = () => ({ level: face.level || 0, mouth: face.mouth || 0, pitch: tone(face.f0) * 2 - 0.9, busy: !!worker });
 // The page works without 3D; a browser that lacks it just gets the plain sky.
 import('./scene.js').then((m) => { scene = m.startScene($('world'), sense); scene.dress(outfit); scene.dusk(!$('studio').hidden); }).catch((e) => console.warn('No 3D scene:', e.message));
 const rib = $('ribbon'), rg = rib.getContext('2d'), past = Array(90).fill(null); let tickAt = 0;

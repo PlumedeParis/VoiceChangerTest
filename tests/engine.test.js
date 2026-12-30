@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { Analyzer, LiveEngine, renderStudio, encodeWav, N } from '../js/engine.js';
 const SR = 48000;
 // Buzz through two vowel-like resonances, in half-second syllables.
@@ -38,4 +39,8 @@ test('baby setting is 7 semitones up', () => {
 test('studio survives empty and silent input, and WAV size is right', () => {
   for (const n of [0, 100, SR]) assert.ok(renderStudio(new Float32Array(n), SR).audio.every(Number.isFinite));
   assert.equal(encodeWav(new Float32Array(10), SR).byteLength, 64);
+});
+test('the version on the page matches package.json', () => {
+  const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+  assert.ok(read('index.html').includes(`<span id="version">v${JSON.parse(read('package.json')).version}</span>`));
 });
