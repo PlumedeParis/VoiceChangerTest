@@ -5,11 +5,11 @@ import { PROFILE } from './profile.js';
 import { EchoCanceller, makeFFT } from './echo.js';
 
 export const N = 2048;
-const K = N / 2 + 1;
+export const K = N / 2 + 1;
 const HALF = N / 2;
 const LN_DB = Math.LN10 / 20;
-const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
-const lerp = (a, b, t) => a + (b - a) * t;
+export const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
+export const lerp = (a, b, t) => a + (b - a) * t;
 
 const fft = makeFFT(N);
 
@@ -77,7 +77,7 @@ function curve(freqs, vals, sr) {
 // Average spoken spectrum at the talking profile's frequencies; used until we have heard enough of this speaker.
 const SPEECH = [-5, 6, 8, 10, 11, 12, 12, 12, 12, 11, 10, 9, 7, 4, 1, -4, -7, -8, -9, -14, -15, -20, -22, -27, -33, -37, -44, -47, -50, -80];
 // The Hrmm slider travels from talking (0) to wordless calls (1).
-const grunting = (hum) => clamp((hum - 0.3) / 0.4, 0, 1);
+export const grunting = (hum) => clamp((hum - 0.3) / 0.4, 0, 1);
 
 export class Morpher {
   constructor(sr, profile = PROFILE) {
@@ -125,7 +125,7 @@ export class Morpher {
 // --- Synthesis -------------------------------------------------------------
 // The game pitches villagers by playing calls faster or slower, so mouth size moves with pitch
 // (a baby villager is an adult at 1.5x). Stretch the envelope to match.
-function resize(env, semis, out) {
+export function resize(env, semis, out) {
   const c = 2 ** (-semis / 12);
   for (let k = 0; k < K; k++) { const p = k * c, i = Math.min(K - 2, p | 0); out[k] = p >= K - 1 ? env[K - 1] : env[i] + (env[i + 1] - env[i]) * (p - i); }
   return out;
@@ -139,7 +139,8 @@ export class Synth {
   }
   rnd() { this.seed = (this.seed * 1664525 + 1013904223) >>> 0; return this.seed / 2147483648 - 1; }
   // Add one glottal pulse at absolute time t (samples).
-  pulse(t, period, env, gain, voiced, rasp) {
+  // air: optional breathiness per bin (0..1); without it a typical one is used.
+  pulse(t, period, env, gain, voiced, rasp, air) {
     const { cr, ci, nr, ni, sr, buf, size } = this, mask = size - 1, g = gain * LN_DB;
     // log magnitude -> minimum phase, via the cepstrum
     for (let k = 0; k < K; k++) { cr[k] = env[k] * LN_DB + g; if (k && k < HALF) cr[N - k] = cr[k]; }
@@ -153,8 +154,8 @@ export class Synth {
     const whole = Math.floor(t), frac = t - whole, amp = Math.sqrt(period) * voiced;
     for (let k = 0; k <= HALF; k++) {
       const f = k * sr / N, mag = Math.exp(cr[k]), ph = ci[k] - 2 * Math.PI * k * frac / N;
-      const breath = lerp(1, clamp(0.04 + rasp * 0.12 + (f - 2500) / 9000, 0.03, 0.7), voiced);
-      const pr = amp * Math.sqrt(1 - Math.min(0.9, breath * breath * voiced)) + nr[k] * breath, pi = ni[k] * breath;
+      const breath = lerp(1, air ? air[k] : clamp(0.04 + rasp * 0.12 + (f - 2500) / 9000, 0.03, 0.7), voiced);
+      const pr = amp * Math.sqrt(1 - Math.min(air ? 1 : 0.9, breath * breath * voiced)) + nr[k] * breath, pi = ni[k] * breath;
       const hp = f < 60 ? (f / 60) ** 2 : 1, a = mag * hp * Math.cos(ph), b = mag * hp * Math.sin(ph);
       const r = pr * a - pi * b, q = pr * b + pi * a;
       cr[k] = r; ci[k] = k % HALF ? q : 0; if (k % HALF) { cr[N - k] = r; ci[N - k] = -q; }
@@ -201,7 +202,7 @@ export class Synth {
         const { x, mask, centre, period: T, end: usable } = f.src;
         if (f.voiced > 0.4) { if (gain > -75) this.slice(this.next, x, mask, this.align(x, mask, Math.round(centre), T, usable), T, f.env, gain - f.own + 10 * Math.log10(period / T)); }
         else { this.prev = null; if (gain > -75) this.slice(this.next, x, mask, Math.round(centre), period, f.env, gain - f.own); }
-      } else { this.prev = null; if (gain > -75) this.pulse(this.next, period, f.env, gain, f.voiced, f.rasp); }
+      } else { this.prev = null; if (gain > -75) this.pulse(this.next, period, f.env, gain, f.voiced, f.rasp, f.air); }
       this.next += period;
     }
   }
@@ -221,7 +222,7 @@ export function gestureAt(pts, x, c = 1) {
 export function limit(x) { const a = Math.abs(x); return a < 0.7 ? x : Math.sign(x) * (0.7 + 0.29 * Math.tanh((a - 0.7) / 0.29)); }
 
 // Talking: your own melody, higher and exaggerated. Grunting: the call's melody.
-function tune(p, hum, own, droop, bend) {
+export function tune(p, hum, own, droop, bend) {
   const g = grunting(hum), t = p.talk;
   return 2 ** lerp(Math.log2(t.pitch) + (clamp(own * t.melody, -9, 9) - droop * t.droop) / 12, Math.log2(p.basePitch) + (bend + own * 0.2) / 12, g);
 }
@@ -229,7 +230,8 @@ const WORDLESS = 0.7; // above this much hrmm there are no words left to keep
 export const DEFAULTS = { hum: 0.1, pitch: 0, rasp: 1, gain: 1 };
 
 // --- Live ------------------------------------------------------------------
-const HOP = 256, RING = 1 << 14, LEAD = 720; // slices reach at most LEAD samples back from their centre
+export const HOP = 256;
+const RING = 1 << 14, LEAD = 720; // slices reach at most LEAD samples back from their centre
 export class LiveEngine {
   constructor(sr, profile = PROFILE) {
     this.sr = sr; this.p = profile; this.params = { ...DEFAULTS };
@@ -293,16 +295,18 @@ export class LiveEngine {
       if (this.fill === HOP) {
         this.fill = 0; this.echo?.run(block, played, this.greet >= 0);
         hist.copyWithin(0, HOP); hist.set(block, N - HOP); for (let j = 0; j < HOP; j++) ring[this.heard++ & (RING - 1)] = block[j];
-        this.frame();
-        // a slice for output time t is cut around t - latency
-        syn.run(syn.pos + HOP, (t) => { if (this.out.src) this.out.src.centre = t - LEAD - HALF - HOP; return this.out; });
+        this.frame(); this.sing();
       }
     }
+  }
+  sing() {
+    // a slice for output time t is cut around t - latency
+    this.syn.run(this.syn.pos + HOP, (t) => { if (this.out.src) this.out.src.centre = t - LEAD - HALF - HOP; return this.out; });
   }
 }
 
 // --- Studio (sees the whole recording) --------------------------------------
-function median(a, i, r) { const w = []; for (let j = Math.max(0, i - r); j <= Math.min(a.length - 1, i + r); j++) w.push(a[j]); w.sort((x, y) => x - y); return w[w.length >> 1]; }
+export function median(a, i, r) { const w = []; for (let j = Math.max(0, i - r); j <= Math.min(a.length - 1, i + r); j++) w.push(a[j]); w.sort((x, y) => x - y); return w[w.length >> 1]; }
 const quantile = (a, q) => { const s = Float64Array.from(a).sort(); return s.length ? s[Math.min(s.length - 1, Math.floor(q * s.length))] : 0; };
 
 export function renderStudio(input, sr, opts = {}, onProgress = () => {}, profile = PROFILE) {
