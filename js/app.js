@@ -1,0 +1,218 @@
+import { encodeWav } from './engine.js';
+let scene = null;
+const $ = (id) => document.getElementById(id);
+const SR = 48000, MAX = 120;
+const JOBS = [ // name, outfit, voice
+  ['Villager', 'plain', { hum: 0.3, pitch: 0, rasp: 1 }],
+  ['Librarian', 'librarian', { hum: 0.08, pitch: 1, rasp: 0.5 }],
+  ['Blacksmith', 'smith', { hum: 0.25, pitch: -4, rasp: 1.8 }],
+  ['Farmer', 'farmer', { hum: 0.55, pitch: -1.5, rasp: 1.3 }],
+  ['Nitwit', 'nitwit', { hum: 1, pitch: 0, rasp: 1 }],
+  ['Baby', 'baby', { hum: 0.3, pitch: 7, rasp: 0.5 }], // the game plays babies at 1.5x
+];
+const say = (t, bad) => { $('status').textContent = t; $('status').classList.toggle('bad', !!bad); };
+
+// --- microphone -------------------------------------------------------------
+async function openMic(clean) {
+  if (!navigator.mediaDevices?.getUserMedia || !window.AudioWorkletNode) throw new Error('This browser cannot use the microphone here. Open the page over https in a current browser.');
+  const id = $('mic').value;
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: {
+    deviceId: id ? { exact: id } : undefined, channelCount: 1, echoCancellation: clean, noiseSuppression: clean, autoGainControl: false } });
+  let ctx, src;
+  try {
+    try { ctx = new AudioContext({ sampleRate: SR, latencyHint: 'interactive' }); src = ctx.createMediaStreamSource(stream); }
+    catch { ctx?.close(); ctx = new AudioContext({ latencyHint: 'interactive' }); src = ctx.createMediaStreamSource(stream); }
+    await ctx.audioWorklet.addModule(new URL('./worklet.js', import.meta.url));
+    await ctx.resume();
+  } catch (e) { stream.getTracks().forEach((t) => t.stop()); ctx?.close(); throw e; }
+  listDevices();
+  return { ctx, src, stream, close() { stream.getTracks().forEach((t) => t.stop()); return ctx.close(); } };
+}
+function why(e) {
+  if (e.name === 'NotAllowedError') return 'The microphone is blocked. Allow it for this site in your browser, then try again.';
+  if (e.name === 'NotFoundError' || e.name === 'OverconstrainedError') return 'That microphone was not found. Plug it in or pick another one.';
+  if (e.name === 'NotReadableError') return 'Another program is using the microphone. Close it and try again.';
+  return e.message;
+}
+async function listDevices() {
+  const all = await navigator.mediaDevices.enumerateDevices();
+  for (const [el, kind] of [[$('mic'), 'audioinput'], [$('sink'), 'audiooutput']]) {
+    const was = el.value;
+    el.replaceChildren(new Option('Default', ''), ...all.filter((d) => d.kind === kind && d.deviceId && d.deviceId !== 'default').map((d) => new Option(d.label || 'Unnamed device', d.deviceId)));
+    el.value = was; if (el.selectedIndex < 0) el.value = '';
+  }
+}
+const canSink = 'setSinkId' in (window.AudioContext?.prototype || {});
+$('sinkrow').hidden = !canSink;
+
+// --- instant ----------------------------------------------------------------
+const REST = { level: 0, mouth: 0, f0: 103 };
+let live = null, busy = false, face = REST;
+const voice = () => ({ hum: +$('hum').value, pitch: +$('pitch').value, rasp: +$('rasp').value });
+async function startLive() {
+  if (busy || live) return; busy = true; $('go').disabled = true; say('Waking the villager…');
+  try {
+    const m = await openMic($('speakers').checked);
+    m.node = new AudioWorkletNode(m.ctx, 'villager', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] });
+    m.node.port.postMessage(voice()); m.node.port.onmessage = (e) => { face = e.data; };
+    m.node.onprocessorerror = () => { stopLive(); say('The voice engine stopped. Start it again.', true); };
+    m.stream.getTracks()[0].onended = () => { if (live === m) { stopLive(); say('The microphone was disconnected.', true); } };
+    if (canSink && $('sink').value) await m.ctx.setSinkId($('sink').value).catch(() => say('Could not use that output, so the default is playing.', true));
+    m.src.connect(m.node).connect(m.ctx.destination); live = m;
+    const ms = Math.round(((m.ctx.baseLatency || 0) + (m.ctx.outputLatency || 0) + 1280 / m.ctx.sampleRate) * 1000);
+    $('go').textContent = 'Stop'; $('go').classList.add('on'); say(`Live. About ${ms} ms behind you.`);
+  } catch (e) { say(why(e), true); }
+  busy = false; $('go').disabled = false;
+}
+function stopLive() { if (!live) return; live.close(); live = null; face = REST; $('go').textContent = 'Start talking'; $('go').classList.remove('on'); say(''); }
+$('go').onclick = () => (live ? stopLive() : startLive());
+for (const id of ['mic', 'speakers']) $(id).onchange = () => { if (live) { stopLive(); startLive(); } };
+$('sink').onchange = () => live?.ctx.setSinkId($('sink').value).catch(() => say('Could not use that output.', true));
+
+// --- studio -----------------------------------------------------------------
+let tape = null, input = null, output = null, worker = null, player = null, take = 'villager';
+async function record() {
+  if (busy) return; busy = true; $('rec').disabled = true; stopPlay();
+  try {
+    const m = await openMic(false), chunks = []; let n = 0;
+    const node = new AudioWorkletNode(m.ctx, 'tape', { numberOfOutputs: 0 });
+    node.port.onmessage = ({ data }) => {
+      if (tape !== m) return; chunks.push(data); n += data.length;
+      let s = 0; for (const v of data) s = Math.max(s, Math.abs(v)); face = { level: Math.max(face.level * 0.97, Math.min(1, s * 2)), mouth: 0.4, f0: 103 };
+      const t = n / m.ctx.sampleRate; say(`Recording ${t.toFixed(1)} s`); if (t >= MAX) stopRec();
+    };
+    m.finish = () => { const x = new Float32Array(n); let o = 0; for (const c of chunks) { x.set(c, o); o += c.length; } return { x, sr: m.ctx.sampleRate }; };
+    m.src.connect(node); tape = m; $('rec').textContent = 'Stop'; $('rec').classList.add('on');
+  } catch (e) { say(why(e), true); }
+  busy = false; $('rec').disabled = false;
+}
+function stopRec(use = true) {
+  if (!tape) return; const m = tape; tape = null; const { x, sr } = m.finish(); m.close(); face = REST;
+  $('rec').textContent = 'Record again'; $('rec').classList.remove('on'); say(''); if (use) load(x, sr, 'villager');
+}
+$('rec').onclick = () => (tape ? stopRec() : record());
+$('open').onclick = () => $('file').click();
+$('file').onchange = () => { const f = $('file').files[0]; $('file').value = ''; if (f) openFile(f); };
+async function openFile(f) {
+  stopRec(false); say(`Opening ${f.name}…`);
+  try {
+    const b = await new OfflineAudioContext(1, 1, SR).decodeAudioData(await f.arrayBuffer());
+    const n = Math.min(b.length, MAX * SR), x = new Float32Array(n);
+    for (let c = 0; c < b.numberOfChannels; c++) { const d = b.getChannelData(c); for (let i = 0; i < n; i++) x[i] += d[i] / b.numberOfChannels; }
+    load(x, SR, f.name.replace(/\.[^.]+$/, '') + '-villager'); if (b.length > n) say(`Only the first ${MAX / 60} minutes were used.`);
+  } catch { say('That file could not be read as audio. Try a WAV, MP3 or M4A.', true); }
+}
+function load(x, sr, name) {
+  let pk = 0; for (const v of x) pk = Math.max(pk, Math.abs(v));
+  if (x.length < sr * 0.2 || pk < 0.003) return say('Nothing was heard in that clip. Check the microphone and try again.', true);
+  for (let i = 0; i < x.length; i++) x[i] *= 0.7 / pk;
+  input = { x, sr }; take = name; $('trade').hidden = false; draw($('w-in'), input); convert();
+}
+function convert() {
+  if (!input) return; stopPlay(); worker?.terminate(); output = null; $('play-out').disabled = true; $('save').disabled = true; draw($('w-out'), null);
+  worker = new Worker(new URL('./studio-worker.js', import.meta.url), { type: 'module' });
+  say('He is thinking it over…');
+  const fail = () => { worker = null; say('The villager could not finish that clip. Try a shorter one.', true); $('bar').style.width = 0; };
+  worker.onerror = fail;
+  worker.onmessage = ({ data: d }) => {
+    if (d.progress != null) { $('bar').style.width = `${d.progress * 100}%`; return; }
+    output = { x: d.audio, sr: input.sr, track: d.track }; draw($('w-out'), output); $('play-out').disabled = false; $('save').disabled = false; $('bar').style.width = 0; say(`Ready: ${(d.audio.length / input.sr).toFixed(1)} s of villager.`); scene?.cheer(); worker.terminate(); worker = null;
+  };
+  worker.postMessage({ audio: input.x, sr: input.sr, opts: { ...voice(), drawl: +$('drawl').value, chatter: $('chatter').checked } });
+}
+// Your clip shows loudness; the villager's shows his tune, block by block.
+function draw(c, clip, head = 0) {
+  const g = c.getContext('2d'), B = 8, n = c.width / B; g.clearRect(0, 0, c.width, c.height); if (!clip) return;
+  for (let i = 0; i < n; i++) {
+    const past = i / n < head;
+    if (clip.track) {
+      const { f0, level } = clip.track, a = Math.floor(i * f0.length / n), b = Math.max(a + 1, Math.floor((i + 1) * f0.length / n)); let l = 0, f = 0;
+      for (let j = a; j < b; j++) if (level[j] > l) { l = level[j]; f = f0[j]; }
+      block(g, i * B, f, l, c.height, B, past ? '#ffd84a' : '#8cf03c');
+    } else {
+      let p = 0; const a = Math.floor(i * clip.x.length / n), b = Math.floor((i + 1) * clip.x.length / n); for (let j = a; j < b; j += 4) p = Math.max(p, Math.abs(clip.x[j]));
+      const h = Math.max(1, Math.round(p * 10)) * 4; g.fillStyle = past ? '#ffd84a' : '#cbbfe0'; g.fillRect(i * B + 1, c.height / 2 - h, B - 2, h * 2);
+    }
+  }
+}
+const tone = (f) => Math.max(0, Math.min(1, Math.log2((f || 103) / 65) / 2.4));
+function block(g, x, f0, level, H, B, colour) {
+  if (level < 0.05) { g.fillStyle = '#ffffff22'; g.fillRect(x + 1, H - 6, B - 2, 4); return; }
+  const y = Math.round((1 - tone(f0)) * (H - 40) / 4) * 4 + 16, h = 4 + Math.round(level * 5) * 4; g.fillStyle = colour; g.fillRect(x + 1, y - h / 2, B - 2, h); g.fillStyle = '#0004'; g.fillRect(x + 1, y + h / 2 - 3, B - 2, 3);
+}
+function stopPlay() {
+  if (!player) return; const p = player; player = null; p.src.onended = null; p.src.stop(); p.ctx.close(); p.btn.classList.remove('on'); draw(p.canvas, p.clip); face = REST;
+}
+function play(clip, btn, canvas, from = 0) {
+  stopPlay(); if (!clip) return;
+  const ctx = new AudioContext(), buf = ctx.createBuffer(1, clip.x.length, clip.sr), src = ctx.createBufferSource(); buf.copyToChannel(clip.x, 0);
+  src.buffer = buf; src.connect(ctx.destination); src.onended = stopPlay; const p = player = { ctx, src, btn, canvas, clip }; btn.classList.add('on'); src.start(0, from * buf.duration); const t0 = ctx.currentTime - from * buf.duration;
+  (function tick() {
+    if (player !== p) return; const t = ctx.currentTime - t0, k = clip.track;
+    if (k) { const i = Math.min(k.f0.length - 1, Math.floor(t / k.step)); face = { level: k.level[i], mouth: k.mouth[i], f0: k.f0[i] }; }
+    draw(canvas, clip, t / buf.duration); requestAnimationFrame(tick);
+  })();
+}
+for (const [k, get] of [['in', () => input], ['out', () => output]]) {
+  const btn = $(`play-${k}`), c = $(`w-${k}`);
+  btn.onclick = () => (player?.btn === btn ? stopPlay() : play(get(), btn, c));
+  c.onclick = (e) => play(get(), btn, c, Math.min(0.99, e.offsetX / c.clientWidth));
+}
+$('save').onclick = () => {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([encodeWav(output.x, output.sr)], { type: 'audio/wav' })); a.download = `${take}.wav`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4);
+};
+
+// --- shared controls ----------------------------------------------------------
+const TEXT = {
+  hum: (v) => (v < 0.12 ? 'clear words' : v < 0.45 ? 'mumbled words' : v < 0.85 ? 'mostly hrmm' : 'only hrmm'),
+  pitch: (v) => (v ? `${v > 0 ? '+' : ''}${v}` : 'normal'), rasp: (v) => (v < 0.4 ? 'smooth' : v < 1.4 ? 'normal' : 'gravelly'), drawl: (v) => (v < 1.03 ? 'your timing' : `${Math.round(v * 100 - 100)}% slower`),
+};
+function paint(id) { const e = $(id); e.style.setProperty('--v', `${(e.value - e.min) / (e.max - e.min) * 100}%`); const t = TEXT[id](+e.value); e.previousElementSibling.querySelector('output').textContent = t; e.setAttribute('aria-valuetext', t); }
+const send = () => live?.node.port.postMessage(voice());
+for (const id of ['hum', 'pitch', 'rasp', 'drawl']) { $(id).oninput = () => { paint(id); send(); }; $(id).onchange = convert; }
+$('chatter').onchange = convert;
+
+function portrait(c, job) {
+  const g = c.getContext('2d'), p = (col, x, y, w = 1, h = 1) => { g.fillStyle = col; g.fillRect(x, y, w, h); }, y = job === 'baby' ? 4 : 2;
+  p('#bd8b72', 2, y, 8, 10); p('#c99a80', 3, y, 6, 3); p('#3b261c', 3, y + 4, 6); p('#fff', 3, y + 5); p('#fff', 8, y + 5); p('#0f7a2c', 4, y + 5); p('#0f7a2c', 7, y + 5); p('#8c5344', 4, y + 8, 4); p('#a06c56', 5, y + 5, 2, 4);
+  const robe = { plain: '#5b4334', librarian: '#e8e2d2', smith: '#2a2624', farmer: '#8a6a3c', nitwit: '#3f7f3a', baby: '#6b4d3b' }[job]; p(robe, job === 'baby' ? 3 : 1, y + 10, job === 'baby' ? 6 : 10, 5);
+  if (job === 'librarian') { p('#9b3127', 1, 0, 10); p('#efe6cc', 2, 1, 8); p('#9b3127', 1, 2, 10); p('#d8a93a', 2, y + 6, 3); p('#d8a93a', 7, y + 6, 3); }
+  if (job === 'smith') { p('#1a1a1a', 2, y + 3, 8); p('#1a1a1a', 7, y + 5, 2); }
+  if (job === 'farmer') { p('#d8b75a', 3, 0, 6, 2); p('#c9a548', 0, 2, 12); }
+}
+const keep = (k, v) => { try { return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v); } catch { return null; } };
+let outfit = 'plain';
+function choose(i, first) {
+  const [, job, v] = JOBS[i]; outfit = job; [...$('jobs').children].forEach((b, j) => { b.setAttribute('aria-checked', j === i); b.tabIndex = j === i ? 0 : -1; });
+  for (const k in v) { $(k).value = v[k]; paint(k); } scene?.dress(job); keep('hrmm-job', i); if (!first) { send(); convert(); }
+}
+JOBS.forEach(([name, job], i) => {
+  const b = document.createElement('button'), c = document.createElement('canvas'); c.width = 12; c.height = 15; portrait(c, job); b.setAttribute('role', 'radio'); b.append(c, name); b.onclick = () => choose(i);
+  b.onkeydown = (e) => { const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (d) { e.preventDefault(); const n = (i + d + JOBS.length) % JOBS.length; choose(n); $('jobs').children[n].focus(); } };
+  $('jobs').append(b);
+});
+choose(JOBS[+keep('hrmm-job')] ? +keep('hrmm-job') : 0, true); paint('drawl');
+
+const tabs = ['live', 'studio'];
+function show(t) {
+  stopLive(); stopRec(); stopPlay(); if (!busy) say(''); scene?.dusk(t === 'studio'); $('extra').hidden = t !== 'studio';
+  for (const k of tabs) { const on = k === t; $(k).hidden = !on; $(`tab-${k}`).setAttribute('aria-selected', on); $(`tab-${k}`).tabIndex = on ? 0 : -1; }
+}
+for (const k of tabs) {
+  $(`tab-${k}`).onclick = () => { if ($(k).hidden) show(k); };
+  $(`tab-${k}`).onkeydown = (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { const o = tabs.find((x) => x !== k); show(o); $(`tab-${o}`).focus(); } };
+}
+let over = 0;
+addEventListener('dragover', (e) => { e.preventDefault(); document.body.classList.add('drag'); clearTimeout(over); over = setTimeout(() => document.body.classList.remove('drag'), 200); });
+addEventListener('drop', (e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) { if ($('studio').hidden) show('studio'); openFile(f); } });
+
+// --- stage --------------------------------------------------------------------
+const sense = () => ({ level: face.level || 0, mouth: face.mouth || 0, pitch: tone(face.f0) * 2 - 0.55, busy: !!worker });
+// The page works without 3D; a browser that lacks it just gets the plain sky.
+import('./scene.js').then((m) => { scene = m.startScene($('world'), sense); scene.dress(outfit); scene.dusk(!$('studio').hidden); }).catch((e) => console.warn('No 3D scene:', e.message));
+const rib = $('ribbon'), rg = rib.getContext('2d'), past = Array(90).fill(null); let tickAt = 0;
+(function roll(now) {
+  requestAnimationFrame(roll); if (now - tickAt < 33) return; tickAt = now;
+  past.push(face.level > 0.05 ? { ...face } : null); past.shift(); rg.clearRect(0, 0, rib.width, rib.height);
+  if (past.some(Boolean)) past.forEach((f, i) => { if (f) { rg.globalAlpha = 0.25 + 0.75 * i / 90; block(rg, i * 8, f.f0, f.level, rib.height, 8, '#ffffff'); rg.globalAlpha = 1; } });
+})(0);
