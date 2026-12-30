@@ -2,7 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Analyzer, LiveEngine, renderStudio, encodeWav, N } from '../js/engine.js';
+import { AiEngine, renderAi } from '../js/ai.js';
+import { readModel } from '../js/net.js';
 const SR = 48000;
+const bin = readFileSync(new URL('../model/villager.bin', import.meta.url)), model = readModel(bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.length));
+const liveAi = (x, p = {}) => { const e = new AiEngine(SR, model), y = new Float32Array(x.length); Object.assign(e.params, p); for (let i = 0; i + 128 <= x.length; i += 128) e.process(x.subarray(i, i + 128), y.subarray(i, i + 128)); return y; };
 // Buzz through two vowel-like resonances, in half-second syllables.
 function vowel(f0, sec = 2, amp = 0.3) {
   const x = new Float32Array(SR * sec); let ph = 0; const z = [[700, 90, 0, 0], [1200, 110, 0, 0]];
@@ -43,4 +47,18 @@ test('studio survives empty and silent input, and WAV size is right', () => {
 test('the version on the page matches package.json', () => {
   const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
   assert.ok(read('index.html').includes(`<span id="version">v${JSON.parse(read('package.json')).version}</span>`));
+});
+
+test('the AI villager talks at his pitch, live and in studio', () => {
+  for (const y of [liveAi(vowel(120)), renderAi(vowel(120), SR, model).audio]) { const p = medianPitch(y); assert.ok(p > 170 && p < 300, `pitch ${p}`); assert.ok(rms(y) > 0.02, `level ${rms(y)}`); assert.ok(y.every((v) => Number.isFinite(v) && Math.abs(v) <= 1)); }
+});
+test('the AI villager stays quiet when nobody talks', () => {
+  assert.ok(rms(liveAi(new Float32Array(SR * 2)).subarray(SR)) < 0.002, `silence ${rms(liveAi(new Float32Array(SR * 2)).subarray(SR))}`);
+  let s = 1; const n = Float32Array.from({ length: SR * 3 }, () => ((s = (s * 16807) % 2147483647) / 1073741824 - 1) * 0.004), r = rms(liveAi(n).subarray(SR)); assert.ok(r < 0.01, `noise ${r}`);
+  for (const k of [0, 100, SR]) assert.ok(renderAi(new Float32Array(k), SR, model).audio.every(Number.isFinite));
+});
+test('on speakers, the AI villager does not answer himself', () => {
+  const e = new AiEngine(SR, model), lead = SR * 2.5, v = vowel(140, 3), T = lead + v.length + SR * 2, y = new Float32Array(T), m = new Float32Array(128); e.start(true);
+  for (let p = 0; p + 128 <= T; p += 128) { for (let j = 0; j < 128; j++) { const i = p + j; m[j] = (v[i - lead] || 0) + 0.6 * (y[i - 4000] || 0) + 0.25 * (y[i - 5130] || 0); } e.process(m, y.subarray(p, p + 128)); }
+  assert.ok(rms(y.subarray(lead, lead + v.length)) > 0.004, 'talks'); assert.ok(rms(y.subarray(T - SR)) < 0.002, `silent after: ${rms(y.subarray(T - SR))}`);
 });

@@ -53,6 +53,8 @@ $('sinkrow').hidden = !canSink;
 // --- instant ----------------------------------------------------------------
 const REST = { level: 0, mouth: 0, f0: 103 };
 let ready = '';
+const brain = () => (document.querySelector('[name=brain]:checked').value === 'ai' ? model : null);
+const brainHint = () => { $('brainhint').textContent = document.querySelector('[name=brain]:checked').value === 'ai' ? 'Sounds most like a villager. A few words may blur.' : 'Every word comes through, but he sounds more like you.'; };
 const onSpeakers = () => document.querySelector('[name=ears]:checked').value === 'speakers';
 const earHint = () => { $('earhint').textContent = onSpeakers() ? 'He says hello first, to learn how your room echoes. Stay quiet for two seconds.' : 'Clearest sound and no waiting.'; };
 let live = null, busy = false, face = REST;
@@ -61,7 +63,7 @@ async function startLive() {
   if (busy || live) return; busy = true; $('go').disabled = true; say('Waking the villager…');
   try {
     const m = await openMic(); await loading;
-    m.node = new AudioWorkletNode(m.ctx, 'villager', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], processorOptions: { model } });
+    m.node = new AudioWorkletNode(m.ctx, 'villager', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], processorOptions: { model: brain() } });
     m.node.port.postMessage(voice()); m.node.port.postMessage({ start: true, speakers: onSpeakers() });
     let hi = onSpeakers(), late = 0; m.node.port.onmessage = (e) => { if (live !== m) return; face = e.data;
       if (!late) { late = e.data.late; const ms = Math.round(((m.ctx.baseLatency || 0) + (m.ctx.outputLatency || 0) + late / m.ctx.sampleRate) * 1000); ready = `Live. About ${ms} ms behind you.`; if (!hi) say(ready); } if (hi && !e.data.greeting) { hi = false; say(ready); } };
@@ -77,6 +79,7 @@ function stopLive() { if (!live) return; live.close(); live = null; face = REST;
 $('go').onclick = () => (live ? stopLive() : startLive());
 const restart = () => { if (live) { stopLive(); startLive(); } };
 $('mic').onchange = restart;
+for (const r of document.querySelectorAll('[name=brain]')) r.onchange = () => { keep('hrmm-brain', r.value); brainHint(); restart(); convert(); };
 for (const r of document.querySelectorAll('[name=ears]')) r.onchange = () => { keep('hrmm-ears', r.value); earHint(); restart(); };
 $('sink').onchange = () => live?.ctx.setSinkId($('sink').value).catch(() => say('Could not use that output.', true));
 
@@ -129,7 +132,7 @@ async function convert() {
     if (d.progress != null) { $('bar').style.width = `${d.progress * 100}%`; return; }
     output = { x: d.audio, sr: input.sr, track: d.track }; draw($('w-out'), output); $('play-out').disabled = false; $('save').disabled = false; $('bar').style.width = 0; say(`Ready: ${(d.audio.length / input.sr).toFixed(1)} s of villager.`); scene?.cheer(); worker.terminate(); worker = null;
   };
-  worker.postMessage({ audio: input.x, sr: input.sr, opts: { ...voice(), drawl: +$('drawl').value, chatter: $('chatter').checked }, model });
+  worker.postMessage({ audio: input.x, sr: input.sr, opts: { ...voice(), drawl: +$('drawl').value, chatter: $('chatter').checked }, model: brain() });
 }
 // Your clip shows loudness; the villager's shows his tune, block by block.
 function draw(c, clip, head = 0) {
@@ -205,7 +208,8 @@ JOBS.forEach(([name, job], i) => {
 choose(JOBS[+keep('hrmm-job')] ? +keep('hrmm-job') : 0, true); paint('drawl');
 
 if (keep('hrmm-ears') === 'headphones') document.querySelector('[value=headphones]').checked = true;
-earHint();
+if (keep('hrmm-brain') === 'clear') document.querySelector('[value=clear]').checked = true;
+earHint(); brainHint();
 
 const tabs = ['live', 'studio'];
 function show(t) {
