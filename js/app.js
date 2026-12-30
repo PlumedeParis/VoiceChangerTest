@@ -1,4 +1,8 @@
 import { encodeWav } from './engine.js';
+import { readModel } from './net.js';
+// The villager network. If it cannot be loaded, the page still works with the older voice engine.
+let model = null;
+const loading = fetch(new URL('../model/villager.bin', import.meta.url)).then(async (r) => { if (!r.ok) throw new Error(r.status); model = readModel(await r.arrayBuffer()); }).catch((e) => console.warn('Villager network not loaded, using the basic voice.', e));
 let scene = null;
 const $ = (id) => document.getElementById(id);
 const SR = 48000, MAX = 120;
@@ -56,16 +60,16 @@ const voice = () => ({ hum: +$('hum').value, pitch: +$('pitch').value, rasp: +$(
 async function startLive() {
   if (busy || live) return; busy = true; $('go').disabled = true; say('Waking the villager…');
   try {
-    const m = await openMic();
-    m.node = new AudioWorkletNode(m.ctx, 'villager', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] });
+    const m = await openMic(); await loading;
+    m.node = new AudioWorkletNode(m.ctx, 'villager', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], processorOptions: { model } });
     m.node.port.postMessage(voice()); m.node.port.postMessage({ start: true, speakers: onSpeakers() });
-    let hi = onSpeakers(); m.node.port.onmessage = (e) => { if (live !== m) return; face = e.data; if (hi && !e.data.greeting) { hi = false; say(ready); } };
+    let hi = onSpeakers(), late = 0; m.node.port.onmessage = (e) => { if (live !== m) return; face = e.data;
+      if (!late) { late = e.data.late; const ms = Math.round(((m.ctx.baseLatency || 0) + (m.ctx.outputLatency || 0) + late / m.ctx.sampleRate) * 1000); ready = `Live. About ${ms} ms behind you.`; if (!hi) say(ready); } if (hi && !e.data.greeting) { hi = false; say(ready); } };
     m.node.onprocessorerror = () => { stopLive(); say('The voice engine stopped. Start it again.', true); };
     m.stream.getTracks()[0].onended = () => { if (live === m) { stopLive(); say('The microphone was disconnected.', true); } };
     if (canSink && $('sink').value) await m.ctx.setSinkId($('sink').value).catch(() => say('Could not use that output, so the default is playing.', true));
     m.src.connect(m.node).connect(m.ctx.destination); live = m;
-    const ms = Math.round(((m.ctx.baseLatency || 0) + (m.ctx.outputLatency || 0) + 2000 / m.ctx.sampleRate) * 1000);
-    $('go').textContent = 'Stop'; $('go').classList.add('on'); ready = `Live. About ${ms} ms behind you.`; say(hi ? 'Shh: he says hello and listens to your room.' : ready);
+    $('go').textContent = 'Stop'; $('go').classList.add('on'); ready = 'Live.'; say(hi ? 'Shh: he says hello and listens to your room.' : ready);
   } catch (e) { say(why(e), true); }
   busy = false; $('go').disabled = false;
 }
@@ -115,8 +119,8 @@ function load(x, sr, name) {
   for (let i = 0; i < x.length; i++) x[i] *= 0.7 / pk;
   input = { x, sr }; take = name; $('trade').hidden = false; draw($('w-in'), input); convert();
 }
-function convert() {
-  if (!input) return; stopPlay(); worker?.terminate(); output = null; $('play-out').disabled = true; $('save').disabled = true; draw($('w-out'), null);
+async function convert() {
+  if (!input) return; if (!model) { const mine = input; await loading; if (input !== mine) return; } stopPlay(); worker?.terminate(); output = null; $('play-out').disabled = true; $('save').disabled = true; draw($('w-out'), null);
   worker = new Worker(new URL('./studio-worker.js', import.meta.url), { type: 'module' });
   say('He is thinking it over…');
   const fail = () => { worker = null; say('The villager could not finish that clip. Try a shorter one.', true); $('bar').style.width = 0; };
@@ -125,7 +129,7 @@ function convert() {
     if (d.progress != null) { $('bar').style.width = `${d.progress * 100}%`; return; }
     output = { x: d.audio, sr: input.sr, track: d.track }; draw($('w-out'), output); $('play-out').disabled = false; $('save').disabled = false; $('bar').style.width = 0; say(`Ready: ${(d.audio.length / input.sr).toFixed(1)} s of villager.`); scene?.cheer(); worker.terminate(); worker = null;
   };
-  worker.postMessage({ audio: input.x, sr: input.sr, opts: { ...voice(), drawl: +$('drawl').value, chatter: $('chatter').checked } });
+  worker.postMessage({ audio: input.x, sr: input.sr, opts: { ...voice(), drawl: +$('drawl').value, chatter: $('chatter').checked }, model });
 }
 // Your clip shows loudness; the villager's shows his tune, block by block.
 function draw(c, clip, head = 0) {
