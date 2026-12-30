@@ -3,21 +3,22 @@ let scene = null;
 const $ = (id) => document.getElementById(id);
 const SR = 48000, MAX = 120;
 const JOBS = [ // name, outfit, voice
-  ['Villager', 'plain', { hum: 0.3, pitch: 0, rasp: 1 }],
-  ['Librarian', 'librarian', { hum: 0.08, pitch: 1, rasp: 0.5 }],
-  ['Blacksmith', 'smith', { hum: 0.25, pitch: -4, rasp: 1.8 }],
-  ['Farmer', 'farmer', { hum: 0.55, pitch: -1.5, rasp: 1.3 }],
+  ['Villager', 'plain', { hum: 0.1, pitch: 0, rasp: 1 }],
+  ['Librarian', 'librarian', { hum: 0, pitch: 1, rasp: 0.4 }],
+  ['Blacksmith', 'smith', { hum: 0.1, pitch: -5, rasp: 1.8 }],
+  ['Farmer', 'farmer', { hum: 0.42, pitch: -1.5, rasp: 1.3 }],
   ['Nitwit', 'nitwit', { hum: 1, pitch: 0, rasp: 1 }],
-  ['Baby', 'baby', { hum: 0.3, pitch: 7, rasp: 0.5 }], // the game plays babies at 1.5x
+  ['Baby', 'baby', { hum: 0.1, pitch: 7, rasp: 0.4 }], // the game plays babies at 1.5x
 ];
 const say = (t, bad) => { $('status').textContent = t; $('status').classList.toggle('bad', !!bad); };
 
 // --- microphone -------------------------------------------------------------
-async function openMic(clean) {
+// The browser's own voice clean-up is off: it fights with a voice that talks over you.
+async function openMic() {
   if (!navigator.mediaDevices?.getUserMedia || !window.AudioWorkletNode) throw new Error('This browser cannot use the microphone here. Open the page over https in a current browser.');
   const id = $('mic').value;
   const stream = await navigator.mediaDevices.getUserMedia({ audio: {
-    deviceId: id ? { exact: id } : undefined, channelCount: 1, echoCancellation: clean, noiseSuppression: clean, autoGainControl: false } });
+    deviceId: id ? { exact: id } : undefined, channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
   let ctx, src;
   try {
     try { ctx = new AudioContext({ sampleRate: SR, latencyHint: 'interactive' }); src = ctx.createMediaStreamSource(stream); }
@@ -47,26 +48,32 @@ $('sinkrow').hidden = !canSink;
 
 // --- instant ----------------------------------------------------------------
 const REST = { level: 0, mouth: 0, f0: 103 };
+let ready = '';
+const onSpeakers = () => document.querySelector('[name=ears]:checked').value === 'speakers';
+const earHint = () => { $('earhint').textContent = onSpeakers() ? 'He says hello first, to learn how your room echoes. Stay quiet for two seconds.' : 'Clearest sound and no waiting.'; };
 let live = null, busy = false, face = REST;
 const voice = () => ({ hum: +$('hum').value, pitch: +$('pitch').value, rasp: +$('rasp').value });
 async function startLive() {
   if (busy || live) return; busy = true; $('go').disabled = true; say('Waking the villager…');
   try {
-    const m = await openMic($('speakers').checked);
+    const m = await openMic();
     m.node = new AudioWorkletNode(m.ctx, 'villager', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] });
-    m.node.port.postMessage(voice()); m.node.port.onmessage = (e) => { face = e.data; };
+    m.node.port.postMessage(voice()); m.node.port.postMessage({ start: true, speakers: onSpeakers() });
+    let hi = onSpeakers(); m.node.port.onmessage = (e) => { if (live !== m) return; face = e.data; if (hi && !e.data.greeting) { hi = false; say(ready); } };
     m.node.onprocessorerror = () => { stopLive(); say('The voice engine stopped. Start it again.', true); };
     m.stream.getTracks()[0].onended = () => { if (live === m) { stopLive(); say('The microphone was disconnected.', true); } };
     if (canSink && $('sink').value) await m.ctx.setSinkId($('sink').value).catch(() => say('Could not use that output, so the default is playing.', true));
     m.src.connect(m.node).connect(m.ctx.destination); live = m;
-    const ms = Math.round(((m.ctx.baseLatency || 0) + (m.ctx.outputLatency || 0) + 1280 / m.ctx.sampleRate) * 1000);
-    $('go').textContent = 'Stop'; $('go').classList.add('on'); say(`Live. About ${ms} ms behind you.`);
+    const ms = Math.round(((m.ctx.baseLatency || 0) + (m.ctx.outputLatency || 0) + 2000 / m.ctx.sampleRate) * 1000);
+    $('go').textContent = 'Stop'; $('go').classList.add('on'); ready = `Live. About ${ms} ms behind you.`; say(hi ? 'Shh: he says hello and listens to your room.' : ready);
   } catch (e) { say(why(e), true); }
   busy = false; $('go').disabled = false;
 }
 function stopLive() { if (!live) return; live.close(); live = null; face = REST; $('go').textContent = 'Start talking'; $('go').classList.remove('on'); say(''); }
 $('go').onclick = () => (live ? stopLive() : startLive());
-for (const id of ['mic', 'speakers']) $(id).onchange = () => { if (live) { stopLive(); startLive(); } };
+const restart = () => { if (live) { stopLive(); startLive(); } };
+$('mic').onchange = restart;
+for (const r of document.querySelectorAll('[name=ears]')) r.onchange = () => { keep('hrmm-ears', r.value); earHint(); restart(); };
 $('sink').onchange = () => live?.ctx.setSinkId($('sink').value).catch(() => say('Could not use that output.', true));
 
 // --- studio -----------------------------------------------------------------
@@ -74,7 +81,7 @@ let tape = null, input = null, output = null, worker = null, player = null, take
 async function record() {
   if (busy) return; busy = true; $('rec').disabled = true; stopPlay();
   try {
-    const m = await openMic(false), chunks = []; let n = 0;
+    const m = await openMic(), chunks = []; let n = 0;
     const node = new AudioWorkletNode(m.ctx, 'tape', { numberOfOutputs: 0 });
     node.port.onmessage = ({ data }) => {
       if (tape !== m) return; chunks.push(data); n += data.length;
@@ -164,7 +171,7 @@ $('save').onclick = () => {
 
 // --- shared controls ----------------------------------------------------------
 const TEXT = {
-  hum: (v) => (v < 0.12 ? 'clear words' : v < 0.45 ? 'mumbled words' : v < 0.85 ? 'mostly hrmm' : 'only hrmm'),
+  hum: (v) => (v < 0.25 ? 'clear words' : v < 0.5 ? 'mumbled words' : v < 0.7 ? 'mostly hrmm' : 'only hrmm'),
   pitch: (v) => (v ? `${v > 0 ? '+' : ''}${v}` : 'normal'), rasp: (v) => (v < 0.4 ? 'smooth' : v < 1.4 ? 'normal' : 'gravelly'), drawl: (v) => (v < 1.03 ? 'your timing' : `${Math.round(v * 100 - 100)}% slower`),
 };
 function paint(id) { const e = $(id); e.style.setProperty('--v', `${(e.value - e.min) / (e.max - e.min) * 100}%`); const t = TEXT[id](+e.value); e.previousElementSibling.querySelector('output').textContent = t; e.setAttribute('aria-valuetext', t); }
@@ -180,7 +187,7 @@ function portrait(c, job) {
   if (job === 'smith') { p('#1a1a1a', 2, y + 3, 8); p('#1a1a1a', 7, y + 5, 2); }
   if (job === 'farmer') { p('#d8b75a', 3, 0, 6, 2); p('#c9a548', 0, 2, 12); }
 }
-const keep = (k, v) => { try { return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v); } catch { return null; } };
+function keep(k, v) { try { return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v); } catch { return null; } }
 let outfit = 'plain';
 function choose(i, first) {
   const [, job, v] = JOBS[i]; outfit = job; [...$('jobs').children].forEach((b, j) => { b.setAttribute('aria-checked', j === i); b.tabIndex = j === i ? 0 : -1; });
@@ -192,6 +199,9 @@ JOBS.forEach(([name, job], i) => {
   $('jobs').append(b);
 });
 choose(JOBS[+keep('hrmm-job')] ? +keep('hrmm-job') : 0, true); paint('drawl');
+
+if (keep('hrmm-ears') === 'headphones') document.querySelector('[value=headphones]').checked = true;
+earHint();
 
 const tabs = ['live', 'studio'];
 function show(t) {

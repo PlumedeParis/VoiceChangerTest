@@ -1,7 +1,16 @@
-// How a villager sounds, as numbers measured from the 12 calm in-game calls
-// (idle, haggle, yes, no). No game audio is shipped or used here.
+// How villagers sound, as numbers. There are two voices: the wordless calls, measured from the
+// 12 calm in-game sounds (idle, haggle, yes, no), and the talking voice, measured from
+// villagers speaking in fan animation. No recordings are shipped or used here.
 // Spectra: average level in dB at each frequency, for three mouth shapes.
 export const PROFILE = {
+  // Talking: hooty at 200-350 Hz, hollow at 650-950, close to a normal voice above that.
+  talk: {
+    freqs: [0, 60, 100, 150, 200, 250, 300, 350, 400, 500, 600, 700, 800, 900, 1000, 1200, 1400, 1700, 2000, 2500, 3000, 3500, 4000, 5000, 6000, 7000, 8000, 10000, 12000, 24000],
+    tone: [-4, 10, 12, 15, 16, 17, 16, 15, 13, 9, 3, -2, -5, -6, -6, -6, -5, -7, -9, -8, -12, -17, -22, -27, -28, -31, -35, -40, -45, -80],
+    pitch: 225, // Hz, where your own average pitch lands
+    melody: 1.45, // your ups and downs, exaggerated
+    droop: 9, // semitones lost at the end of a phrase
+  },
   freqs: [0, 50, 100, 200, 300, 450, 600, 800, 1000, 1250, 1600, 2000, 2500, 3200, 4000, 5000, 6500, 8000, 11000, 24000],
   closed: [-24, -8, 3, -25, -22, -21, -10, -7, -11, -15, -16, -23, -27, -17, -31, -39, -40, -43, -45, -70],
   mid: [-27, -11, 0, -18, -18, -16, -3, 0, -4, -6, -6, -9, -14, -17, -26, -35, -36, -38, -36, -70],

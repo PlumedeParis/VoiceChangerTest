@@ -16,8 +16,8 @@ const live = (x, p = {}) => { const e = new LiveEngine(SR), y = new Float32Array
 const rms = (x) => Math.sqrt(x.reduce((a, v) => a + v * v, 0) / x.length);
 function medianPitch(x) { const a = new Analyzer(SR), f = []; for (let i = 0; i + N < x.length; i += 1024) { const s = Float64Array.from(x.subarray(i, i + N)); if (rms(s) < 0.02) continue; const [p, c] = a.pitch(s); if (c > 0.75) f.push(p); } return f.sort((p, q) => p - q)[f.length >> 1]; }
 
-for (const f of [100, 220, 330]) test(`a ${f} Hz voice lands in the villager's range`, () => {
-  for (const y of [live(vowel(f)), renderStudio(vowel(f), SR).audio]) { const p = medianPitch(y); assert.ok(p > 80 && p < 200, `pitch ${p}`); assert.ok(rms(y) > 0.03, `level ${rms(y)}`); assert.ok(y.every((v) => Number.isFinite(v) && Math.abs(v) <= 1)); }
+for (const f of [100, 220, 330]) test(`a ${f} Hz voice lands in the talking villager's range`, () => {
+  for (const y of [live(vowel(f)), renderStudio(vowel(f), SR).audio]) { const p = medianPitch(y); assert.ok(p > 170 && p < 300, `pitch ${p}`); assert.ok(rms(y) > 0.03, `level ${rms(y)}`); assert.ok(y.every((v) => Number.isFinite(v) && Math.abs(v) <= 1)); }
 });
 test('a quiet and a loud speaker come out about equally loud', () => {
   const d = 20 * Math.log10(rms(live(vowel(140, 4, 0.5)).subarray(SR * 2)) / rms(live(vowel(140, 4, 0.05)).subarray(SR * 2))); assert.ok(Math.abs(d) < 6, `${d} dB`);
@@ -25,6 +25,12 @@ test('a quiet and a loud speaker come out about equally loud', () => {
 test('silence and room noise stay quiet', () => {
   assert.equal(rms(live(new Float32Array(SR))), 0);
   let s = 1; const n = Float32Array.from({ length: SR * 4 }, () => ((s = (s * 16807) % 2147483647) / 1073741824 - 1) * 0.004); assert.ok(rms(live(n).subarray(SR * 2)) < 0.01, `${rms(live(n).subarray(SR * 2))}`);
+});
+test('full hrmm drops to the pitch of the in-game calls', () => { const p = medianPitch(live(vowel(220), { hum: 1 })); assert.ok(p > 80 && p < 175, `${p}`); });
+test('on speakers, the villager does not answer himself', () => {
+  const e = new LiveEngine(SR), lead = SR * 2.5, v = vowel(140, 3), T = lead + v.length + SR * 2, y = new Float32Array(T), m = new Float32Array(128); e.start(true);
+  for (let p = 0; p + 128 <= T; p += 128) { for (let j = 0; j < 128; j++) { const i = p + j; m[j] = (v[i - lead] || 0) + 0.6 * (y[i - 4000] || 0) + 0.25 * (y[i - 5130] || 0); } e.process(m, y.subarray(p, p + 128)); }
+  assert.ok(rms(y.subarray(lead, lead + v.length)) > 0.004, 'talks'); assert.ok(rms(y.subarray(T - SR)) < 0.002, `silent after: ${rms(y.subarray(T - SR))}`);
 });
 test('baby setting is 7 semitones up', () => {
   const r = medianPitch(live(vowel(140), { pitch: 7, rasp: 0 })) / medianPitch(live(vowel(140), { rasp: 0 })); assert.ok(r > 1.25 && r < 1.8, `${r}`);

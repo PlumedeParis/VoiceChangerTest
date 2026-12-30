@@ -1,6 +1,8 @@
-// Villager vocoder. Speech is taken apart into pitch, loudness and mouth shape,
-// each is pushed towards the villager profile, and a new voice is synthesised.
+// Villager voice. Speech is cut into one slice per vocal-cord pulse. The slices are re-spaced
+// to follow a villager's tune and re-coloured to his tone, so the words inside them survive.
+// Wordless "hrmm" is synthesised from scratch instead.
 import { PROFILE } from './profile.js';
+import { EchoCanceller, makeFFT } from './echo.js';
 
 export const N = 2048;
 const K = N / 2 + 1;
@@ -9,28 +11,7 @@ const LN_DB = Math.LN10 / 20;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const lerp = (a, b, t) => a + (b - a) * t;
 
-// --- FFT -------------------------------------------------------------------
-const COS = new Float64Array(HALF), SIN = new Float64Array(HALF), REV = new Uint16Array(N);
-for (let i = 0; i < HALF; i++) { COS[i] = Math.cos(2 * Math.PI * i / N); SIN[i] = Math.sin(2 * Math.PI * i / N); }
-for (let i = 0, b = Math.log2(N); i < N; i++) { let r = 0; for (let j = 0; j < b; j++) r |= ((i >> j) & 1) << (b - 1 - j); REV[i] = r; }
-export function fft(re, im, inverse) {
-  for (let i = 0; i < N; i++) {
-    const j = REV[i];
-    if (j > i) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; }
-  }
-  const s = inverse ? 1 : -1;
-  for (let size = 2; size <= N; size <<= 1) {
-    const h = size >> 1, step = N / size;
-    for (let j = 0; j < h; j++) {
-      const c = COS[j * step], d = s * SIN[j * step];
-      for (let a = j; a < N; a += size) {
-        const b = a + h, xr = re[b] * c - im[b] * d, xi = re[b] * d + im[b] * c;
-        re[b] = re[a] - xr; im[b] = im[a] - xi; re[a] += xr; im[a] += xi;
-      }
-    }
-  }
-  if (inverse) for (let i = 0; i < N; i++) { re[i] /= N; im[i] /= N; }
-}
+const fft = makeFFT(N);
 
 // --- Analysis --------------------------------------------------------------
 const F0_MIN = 70, F0_MAX = 500;
@@ -93,17 +74,19 @@ function curve(freqs, vals, sr) {
   }
   return o;
 }
-// Average spoken spectrum; used until we have heard enough of this speaker.
-const SPEECH_F = [0, 100, 200, 300, 450, 600, 800, 1000, 1250, 1600, 2000, 2500, 3200, 4000, 5000, 6500, 8000, 11000, 16000, 24000];
-const SPEECH = [-18, -6, 0, 0, 0, -2, -6, -9, -12, -15, -18, -20, -23, -27, -31, -35, -38, -45, -60, -75];
+// Average spoken spectrum at the talking profile's frequencies; used until we have heard enough of this speaker.
+const SPEECH = [-5, 6, 8, 10, 11, 12, 12, 12, 12, 11, 10, 9, 7, 4, 1, -4, -7, -8, -9, -14, -15, -20, -22, -27, -33, -37, -44, -47, -50, -80];
+// The Hrmm slider travels from talking (0) to wordless calls (1).
+const grunting = (hum) => clamp((hum - 0.3) / 0.4, 0, 1);
 
 export class Morpher {
   constructor(sr, profile = PROFILE) {
     this.sr = sr; this.p = profile;
+    this.talk = this.level(curve(profile.talk.freqs, profile.talk.tone, sr));
     this.closed = this.level(curve(profile.freqs, profile.closed, sr));
     this.mid = this.level(curve(profile.freqs, profile.mid, sr));
     this.open = this.level(curve(profile.freqs, profile.open, sr));
-    this.mean = this.level(curve(SPEECH_F, SPEECH, sr));
+    this.mean = this.level(curve(profile.talk.freqs, SPEECH, sr));
     this.tmp = new Float64Array(K);
     this.openMean = 0; this.f0Mean = 140; this.heard = 0;
   }
@@ -125,15 +108,15 @@ export class Morpher {
     const { mean, sr } = this;
     const mouth = this.mouth = lerp(1 / (1 + Math.exp(-(this.openness(e) - this.openMean) / 4)), sung, Math.min(1, 1.3 * hum));
     // Everybody ends up with the same (male, long) vocal tract.
-    const warp = clamp((this.f0Mean / 125) ** 0.3, 0.92, 1.3);
-    const keep = 1 - hum, fric = 1 - voiced, top = Math.min(K - 1, Math.round(8000 * N / sr));
+    const warp = clamp((this.f0Mean / 125) ** lerp(0.12, 0.3, hum), 0.95, 1.3);
+    const keep = 1 - hum ** 2.5, fric = 1 - voiced, top = Math.min(K - 1, Math.round(8000 * N / sr)), g = grunting(hum), dv = lerp(1.15, 1, hum);
     for (let k = 0; k < K; k++) {
       const p = Math.min(K - 1.001, k * warp), i = p | 0, t = p - i;
       const mine = e[i] + (e[i + 1] - e[i]) * t - lvl, avg = mean[i] + (mean[i + 1] - mean[i]) * t;
-      const target = this.villager(k, mouth);
+      const target = lerp(this.talk[k], g ? this.villager(k, mouth) : 0, g);
       let dev = clamp(mine - avg, -22, 22);
       if (k > top) dev *= Math.max(0, 1 - (k - top) / 200);
-      out[k] = lerp(target + keep * (1.35 - 0.35 * hum) * dev, Math.min(mine, 4) - Math.max(0, k - top / 2) * 0.03, fric * Math.min(1, 1.25 * keep));
+      out[k] = lerp(target + keep * dv * dev, mine + (this.talk[k] - this.mean[k]) * 0.5, fric * Math.min(1, 1.25 * keep));
     }
     return this.level(out);
   }
@@ -180,16 +163,45 @@ export class Synth {
     const fade = 256;
     for (let i = 0; i < N; i++) buf[(whole + i) & mask] += cr[i] * (i > N - fade ? (N - i) / fade : 1);
   }
+  // Place one slice of the real recording. x is a ring (or whole) buffer, c the centre to cut at,
+  // half the half-width; corr is the change in tone to apply, in dB.
+  slice(t, x, xmask, c, half, corr, gain) {
+    const { cr, ci, nr, ni, buf, size } = this, mask = size - 1, whole = Math.floor(t);
+    for (let k = 0; k < K; k++) { cr[k] = clamp(corr[k], -40, 30) * LN_DB; if (k && k < HALF) cr[N - k] = cr[k]; }
+    ci.fill(0); fft(cr, ci, true); for (let i = 1; i < HALF; i++) { cr[i] *= 2; cr[N - i] = 0; } ci.fill(0); fft(cr, ci, false);
+    nr.fill(0); ni.fill(0); const g = 10 ** (gain / 20), w = Math.min(HALF - 1, Math.round(half)); // centre sits at sample `half`
+    for (let i = -w; i <= w; i++) nr[w + i] = (x[xmask ? (c + i) & xmask : c + i] || 0) * (0.5 + 0.5 * Math.cos(Math.PI * i / w)) * g;
+    fft(nr, ni, false);
+    for (let k = 0; k <= HALF; k++) { const m = Math.exp(cr[k]), a = m * Math.cos(ci[k]), b = m * Math.sin(ci[k]), r = nr[k] * a - ni[k] * b, q = nr[k] * b + ni[k] * a; cr[k] = r; ci[k] = k % HALF ? q : 0; if (k % HALF) { cr[N - k] = r; ci[N - k] = -q; } }
+    fft(cr, ci, true);
+    // starts `half` early; that is still in the future because output runs behind (see run)
+    for (let i = 0; i < N; i++) buf[(whole - w + i) & mask] += cr[i] * (i > N - 256 ? (N - i) / 256 : 1);
+  }
+  // Nearest point to `want` that is in step with the previous slice, so pulses line up.
+  align(x, xmask, want, T, lastUsable) {
+    const at = (i) => x[xmask ? i & xmask : i] || 0, h = Math.round(T * 0.5); let c;
+    if (this.prev == null || Math.abs(want - this.prev) > T * 6) { // start on the strongest point of a cycle
+      let best = -1; c = want; for (let i = -h; i <= h; i++) { let e = 0; for (let j = -6; j <= 6; j += 3) e += at(want + i + j) ** 2; if (e > best) { best = e; c = want + i; } }
+    } else {
+      const guess = Math.round(this.prev + Math.round((want - this.prev) / T) * T), span = Math.round(T * 0.22), L = Math.round(T * 0.8), p = this.prev; let best = -Infinity; c = guess;
+      for (let d = -span; d <= span; d += 2) { let q = 0, e = 1e-9; for (let j = -L; j <= L; j += 5) { const v = at(guess + d + j); q += v * at(p + j); e += v * v; } q = q / Math.sqrt(e) - 1e-3 * Math.abs(d) / span; if (q > best) { best = q; c = guess + d; } }
+    }
+    c = Math.min(c, Math.round(lastUsable - T)); return this.prev = c;
+  }
   // Emit pulses up to time `end`; frame(t) describes the voice there.
   run(end, frame) {
     const { sr } = this;
-    while (this.next < end) {
+    while (this.next < end + (this.lead || 0)) {
       const f = frame(this.next); let period = sr / f.f0, gain = f.gain;
       if (f.voiced > 0.4) { // vocal-fry style roughness: uneven alternate pulses
         this.alt = -this.alt;
         period *= 1 + this.rnd() * 0.012 * f.rasp + this.alt * 0.02 * f.rasp; gain += this.alt * 2.6 * f.rasp + this.rnd() * 1.5 * f.rasp;
       } else period = sr / 200;
-      if (gain > -75) this.pulse(this.next, period, f.env, gain, f.voiced, f.rasp);
+      if (f.src) { // real speech
+        const { x, mask, centre, period: T, end: usable } = f.src;
+        if (f.voiced > 0.4) { if (gain > -75) this.slice(this.next, x, mask, this.align(x, mask, Math.round(centre), T, usable), T, f.env, gain - f.own + 10 * Math.log10(period / T)); }
+        else { this.prev = null; if (gain > -75) this.slice(this.next, x, mask, Math.round(centre), period, f.env, gain - f.own); }
+      } else { this.prev = null; if (gain > -75) this.pulse(this.next, period, f.env, gain, f.voiced, f.rasp); }
       this.next += period;
     }
   }
@@ -208,59 +220,84 @@ export function gestureAt(pts, x, c = 1) {
 
 export function limit(x) { const a = Math.abs(x); return a < 0.7 ? x : Math.sign(x) * (0.7 + 0.29 * Math.tanh((a - 0.7) / 0.29)); }
 
-export const DEFAULTS = { hum: 0.3, pitch: 0, rasp: 1, gain: 1, tune: 0.2 };
+// Talking: your own melody, higher and exaggerated. Grunting: the call's melody.
+function tune(p, hum, own, droop, bend) {
+  const g = grunting(hum), t = p.talk;
+  return 2 ** lerp(Math.log2(t.pitch) + (clamp(own * t.melody, -9, 9) - droop * t.droop) / 12, Math.log2(p.basePitch) + (bend + own * 0.2) / 12, g);
+}
+const WORDLESS = 0.7; // above this much hrmm there are no words left to keep
+export const DEFAULTS = { hum: 0.1, pitch: 0, rasp: 1, gain: 1 };
 
 // --- Live ------------------------------------------------------------------
-const HOP = 256;
+const HOP = 256, RING = 1 << 14, LEAD = 720; // slices reach at most LEAD samples back from their centre
 export class LiveEngine {
   constructor(sr, profile = PROFILE) {
     this.sr = sr; this.p = profile; this.params = { ...DEFAULTS };
-    this.an = new Analyzer(sr); this.mo = new Morpher(sr, profile); this.syn = new Synth(sr);
-    this.hist = new Float64Array(N); this.fill = 0;
-    this.raw = new Float64Array(K); this.env = new Float64Array(K).fill(-100); this.big = new Float64Array(K);
-    this.voiced = 0; this.gain = -100; this.f0 = profile.basePitch; this.tune = 0;
-    this.floor = -65; this.loud = -28; this.slow = -100; this.dip = -100; this.gi = 0; this.gt = 9; this.level = 0;
-    this.octave = 0; this.primed = 0;
+    this.an = new Analyzer(sr); this.mo = new Morpher(sr, profile); this.syn = new Synth(sr); this.syn.lead = LEAD; this.syn.next = LEAD;
+    this.ring = new Float64Array(RING); this.heard = 0; this.hist = new Float64Array(N); this.block = new Float64Array(HOP); this.played = new Float64Array(HOP); this.fill = 0;
+    this.raw = new Float64Array(K); this.env = new Float64Array(K); this.big = new Float64Array(K); this.first = true;
+    this.voiced = 0; this.on = false; this.hold = 0; this.gain = -100; this.f0 = profile.basePitch; this.period = sr / 140; this.tune = 0; this.droop = 0; this.duck = 0; this.hiss = 0;
+    this.floor = -65; this.loud = -28; this.dip = -100; this.gi = 0; this.gt = 9; this.level = 0; this.mouth = 0; this.greet = -1; this.echo = null;
   }
-  get latency() { return HALF + HOP; }
+  get latency() { return HALF + HOP + LEAD; }
+  // Learn the room: he says hello first, and we listen to how it comes back.
+  start(cancelEcho) { if (cancelEcho) { this.echo = new EchoCanceller(); this.greet = 0; } }
+  // Greeting: two hums with a breathy hiss underneath, which shows the canceller every frequency.
+  hello() {
+    const { p, params: q, mo } = this, dt = HOP / this.sr, seq = [p.gestures[0], p.gestures[1]]; let t = this.greet; this.greet += dt;
+    for (const g of seq) { if (t < g.dur) { const u = t / g.dur, m = gestureAt(g.pts, u, 2); for (let k = 0; k < K; k++) mo.tmp[k] = mo.villager(k, m); resize(mo.tmp, q.pitch, this.env);
+      this.f0 = p.basePitch * 2 ** ((q.pitch + gestureAt(g.pts, u)) / 12); this.level = 0.7; this.mouth = m; return this.out = { f0: this.f0, env: this.env, gain: -17 + gestureAt(g.pts, u, 3) * 0.6, voiced: 0.85, rasp: p.growl * q.rasp }; } t -= g.dur + 0.06; }
+    this.level = 0; this.out = { f0: 100, env: this.env, gain: -100, voiced: 0, rasp: 0 };
+    if (t > 0.45) { this.greet = -1; this.first = true; }
+  }
+  breath() { const e = clamp(this.greet * 8, 0, 1) * clamp((1.75 - this.greet) * 5, 0, 1); return e ? e * 0.045 * this.syn.rnd() : 0; }
   frame() {
+    if (this.greet >= 0) return this.hello();
     const { an, mo, p, params: q, hist } = this, dt = HOP / this.sr;
-    let [f, per] = an.pitch(hist);
-    const lvl = an.envelope(hist, per > 0.5 ? f : 160, this.raw);
+    const [f, per] = an.pitch(hist), lvl = an.envelope(hist, per > 0.5 ? f : 160, this.raw);
     // background noise floor: falls fast, rises slowly
     this.floor = clamp(lvl < this.floor ? lerp(this.floor, lvl, 0.2) : this.floor + (per < 0.6 ? 12 : 0.7) * dt, -85, -38);
-    const active = lvl > this.floor + 9 && lvl > -62;
-    const v = active && per > 0.62 ? 1 : 0;
-    this.voiced += (v - this.voiced) * (v ? 0.5 : lerp(0.35, 0.12, q.hum));
-    if (v && per > 0.8) { mo.learn(this.raw, lvl, f, Math.max(dt / 4, 1 / (30 + mo.heard++))); }
+    const echo = this.echo ? 10 * Math.log10(this.echo.echo + 1e-12) + 7 : -120;
+    const active = lvl > this.floor + 8 && lvl > -62 && lvl > echo; this.hold = active ? 0.12 : this.hold - dt;
+    this.on = active && per > (this.on ? 0.5 : 0.65); const v = this.on ? 1 : 0;
+    this.voiced += (v - this.voiced) * 0.6;
+    if (v) this.period += (this.sr / f - this.period) * (Math.abs(Math.log2(this.period * f / this.sr)) > 0.3 ? 1 : 0.6);
+    if (v && per > 0.8) mo.learn(this.raw, lvl, f, Math.max(dt / 4, 1 / (30 + mo.heard++)));
     if (v) this.loud += (Math.max(lvl, -46) - this.loud) * dt * (lvl > this.loud ? 4 : 0.5);
     // new syllable = loudness climbs out of a dip
     this.dip = Math.min(this.dip + 40 * dt, lvl); this.gt += dt;
     if (active && lvl > this.dip + 7 && this.gt > 0.28) { this.dip = lvl; this.gt = 0; this.gi = (this.gi + 1 + (Math.random() * (p.gestures.length - 1) | 0)) % p.gestures.length; }
-    const g = p.gestures[this.gi], bend = gestureAt(g.pts, this.gt / g.dur);
-    if (v) this.tune += (clamp(12 * Math.log2(f / mo.f0Mean), -7, 7) - this.tune) * 0.3;
-    const f0 = p.basePitch * 2 ** ((q.pitch + bend * (0.5 + 0.5 * Math.min(1, 1.6 * q.hum)) + this.tune * q.tune) / 12);
-    this.f0 += (f0 - this.f0) * 0.4;
-    mo.morph(this.raw, lvl, this.voiced, q.hum, mo.tmp, gestureAt(g.pts, this.gt / g.dur, 2));
-    resize(mo.tmp, q.pitch, this.big);
-    for (let k = 0; k < K; k++) this.env[k] += (this.big[k] - this.env[k]) * (this.gain < -60 ? 1 : 0.55);
+    const g = p.gestures[this.gi], u = this.gt / g.dur, bend = gestureAt(g.pts, u);
+    if (v) this.tune += (clamp(12 * Math.log2(f / mo.f0Mean), -8, 8) - this.tune) * 0.45;
+    // the voice sinks as a phrase dies away
+    const fading = clamp((this.loud - lvl - 8) / 14, 0, 1); this.droop += (fading - this.droop) * 0.12;
+    const f0 = tune(p, q.hum, this.tune, this.droop, bend) * 2 ** (q.pitch / 12);
+    this.f0 += (f0 - this.f0) * 0.4; 
+    mo.morph(this.raw, lvl, this.voiced, q.hum, mo.tmp, gestureAt(g.pts, u, 2)); resize(mo.tmp, q.pitch, this.big); this.mouth = mo.mouth;
+    const words = q.hum < WORDLESS, ease = this.first || this.gain < -60 || words !== this.words ? 1 : 0.7; this.words = words; this.first = false;
+    for (let k = 0; k < K; k++) this.env[k] += (this.big[k] - (words ? this.raw[k] - lvl : 0) - this.env[k]) * ease;
     const rel = clamp(lvl - this.loud, -40, 8), quiet = 1 - this.voiced;
-    const want = active ? -19 + rel * 0.75 - quiet * (1 + 17 * q.hum) + gestureAt(g.pts, this.gt / g.dur, 3) * 0.3 * q.hum : -100;
-    this.gain = want > this.gain ? lerp(Math.max(this.gain, -60), want, 0.6) : Math.max(want, this.gain - lerp(700, 260, q.hum) * dt);
+    const want = this.hold > 0 ? -18 + rel * (words ? 0.9 : 0.75) - quiet * 17 * q.hum ** 2 + gestureAt(g.pts, u, 3) * 0.3 * q.hum : -100;
+    this.gain = want > this.gain ? lerp(Math.max(this.gain, -60), want, 0.8) : Math.max(want, this.gain - lerp(700, 260, q.hum) * dt);
     this.level = clamp((this.gain + 55) / 40, 0, 1);
-    this.out = { f0: this.f0, env: this.env, gain: this.gain, voiced: this.voiced * clamp(0.35 + this.gt / 0.05, 0, 1), rasp: p.growl * q.rasp };
+    // Loud speakers: play softer, so what comes back stays well under your own voice.
+    const duck = this.echo ? clamp(this.loud - 14 - (this.echo.loop - 18), -16, 0) : 0; this.duck += (duck - this.duck) * 0.02;
+    this.out = { f0: this.f0, env: this.env, gain: this.gain + this.duck, own: lvl, voiced: this.voiced, rasp: p.growl * q.rasp * (words ? 0.35 : 1), src: words ? { x: this.ring, mask: RING - 1, period: this.period, end: this.heard } : null };
   }
   process(inp, out) {
-    const n = inp.length, { hist, syn } = this;
-    // consume input, analysing every HOP samples; output runs one HOP behind
-    let i = 0;
+    const n = inp.length, { hist, syn, ring, block, played } = this; let i = 0;
     while (i < n) {
-      const m = Math.min(n - i, HOP - this.fill);
-      hist.copyWithin(0, m); for (let j = 0; j < m; j++) hist[N - m + j] = inp[i + j] || 0;
-      syn.read(out, i, m); this.fill += m; i += m;
-      if (this.fill === HOP) { this.fill = 0; this.frame(); syn.run(syn.pos + HOP, () => this.out); }
+      const m = Math.min(n - i, HOP - this.fill); syn.read(out, i, m);
+      for (let j = 0; j < m; j++) { block[this.fill + j] = inp[i + j] || 0; played[this.fill + j] = out[i + j] = limit((out[i + j] + (this.greet >= 0 ? this.breath() : 0)) * this.params.gain); }
+      this.fill += m; i += m;
+      if (this.fill === HOP) {
+        this.fill = 0; this.echo?.run(block, played, this.greet >= 0);
+        hist.copyWithin(0, HOP); hist.set(block, N - HOP); for (let j = 0; j < HOP; j++) ring[this.heard++ & (RING - 1)] = block[j];
+        this.frame();
+        // a slice for output time t is cut around t - latency
+        syn.run(syn.pos + HOP, (t) => { if (this.out.src) this.out.src.centre = t - LEAD - HALF - HOP; return this.out; });
+      }
     }
-    for (let j = 0; j < n; j++) out[j] = limit(out[j] * this.params.gain);
   }
 }
 
@@ -280,8 +317,8 @@ export function renderStudio(input, sr, opts = {}, onProgress = () => {}, profil
   const centre = sure.length ? quantile(sure, 0.5) : 140;
   for (let i = 0; i < F; i++) { if (f0[i] > centre * 1.9) f0[i] /= 2; else if (f0[i] < centre / 1.9) f0[i] *= 2; }
   const smooth = f0.map((_, i) => median(f0, i, 4));
-  const envs = [];
-  for (let i = 0; i < F; i++) { load(i); const e = new Float32Array(K); lvl[i] = an.envelope(x, per[i] > 0.5 ? smooth[i] : 160, e); envs.push(e); if (i % 200 === 0) onProgress(0.3 + 0.2 * i / F); }
+  const envs = [], own = [], words = q.hum < WORDLESS;
+  for (let i = 0; i < F; i++) { load(i); const e = new Float32Array(K); lvl[i] = an.envelope(x, per[i] > 0.5 ? smooth[i] : 160, e); envs.push(e); if (words) own.push(e.slice()); if (i % 200 === 0) onProgress(0.3 + 0.2 * i / F); }
   // noise floor: subtract the quietest frames' spectrum
   const loud = quantile(lvl, 0.95), quiet = quantile(lvl, 0.05), gate = Math.max(-68, loud - 36, Math.min(quiet + 8, loud - 28));
   const hush = envs.filter((_, i) => lvl[i] <= quiet + 2);
@@ -295,6 +332,8 @@ export function renderStudio(input, sr, opts = {}, onProgress = () => {}, profil
   for (let i = 0; i < F; i++) if (vo[i] && lvl[i] > loud - 25) { mo.learn(envs[i], lvl[i], smooth[i], 1 / ++n); }
   const sv = vo.map((_, i) => { let s = 0; for (let j = -2; j <= 2; j++) s += vo[clamp(i + j, 0, F - 1)]; return s / 5; });
   const sl = lvl.map((_, i) => { let s = 0, w = 0; for (let j = -5; j <= 5; j++) if (i + j >= 0 && i + j < F) { const g = 6 - Math.abs(j); s += lvl[i + j] * g; w += g; } return s / w; });
+
+  const near = on.map((_, i) => { for (let j = -20; j <= 20; j++) if (on[i + j]) return 1; return 0; });
 
   // syllables: split where loudness dips by 4 dB or more
   const syl = []; let a = -1, peak = -200, low = 200, lowAt = 0;
@@ -316,7 +355,8 @@ export function renderStudio(input, sr, opts = {}, onProgress = () => {}, profil
   let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const frameOut = (src, st, gain, voiced, sung) => {
     const i = clamp(Math.round(src), 0, F - 1); mo.morph(envs[i], lvl[i], sv[i], q.hum, warpEnv, sung);
-    T.push({ env: Float32Array.from(warpEnv), st, gain, voiced, rasp: 1, mouth: mo.mouth });
+    const e = resize(warpEnv, q.pitch, new Float32Array(K)); if (words) for (let k = 0; k < K; k++) e[k] -= own[i][k] - lvl[i];
+    T.push({ env: e, st, gain, voiced, rasp: 1, mouth: mo.mouth, src: words ? src : null, own: lvl[i], sized: true });
   };
   const silence = (count) => { for (let i = 0; i < count; i++) T.push({ env: T.length ? T[T.length - 1].env : new Float32Array(K).fill(-100), st: 0, gain: -100, voiced: 0, rasp: 0 }); };
   // breathy "h" that leads into a call
@@ -360,20 +400,21 @@ export function renderStudio(input, sr, opts = {}, onProgress = () => {}, profil
       else silence(gap);
     }
     const len = s.b - s.a, stretch = q.drawl * (last ? 1 + (q.drawl - 1) : 1), M = Math.round(len * stretch);
-    const g = pick(s), strength = 0.5 + 0.5 * Math.min(1, 1.6 * q.hum);
+    const g = pick(s); s.end = 12 * Math.log2(median(smooth, clamp(Math.round(s.b - 0.06 / dt), 0, F - 1), 6) / mo.f0Mean);
     if (q.hum > 0.45 && (gap * dt > 0.15 || !si)) { const n = Math.min(Math.round(0.07 / dt), T.length); T.length -= n; breath(0.07, 0.8, -31); }
     for (let i = 0; i < M; i++) {
       const src = s.a + i * len / M, j = clamp(Math.round(src), 0, F - 1);
-      const own = clamp(12 * Math.log2(smooth[j] / mo.f0Mean), -7, 7);
-      const voiced = lerp(sv[j], Math.max(sv[j], 0.85), q.hum * q.hum);
-      const gain = !on[j] && !vo[j] ? -60 : -19 + clamp(lvl[j] - loud, -30, 6) * 0.7 + 3 - (1 - sv[j]) * 16 * q.hum + gestureAt(g.pts, i / M, 3) * 0.6 * q.hum;
-      frameOut(src, gestureAt(g.pts, i / M) * strength + own * q.tune, gain, voiced, gestureAt(g.pts, i / M, 2));
+      const own = clamp(12 * Math.log2(smooth[j] / mo.f0Mean), -8, 8), left = (M - i) * dt, asks = s.end > 2.5;
+      const droop = last && !asks ? clamp(1 - left / 0.38, 0, 1) ** 1.3 : 0;
+      const voiced = words ? sv[j] : lerp(sv[j], Math.max(sv[j], 0.85), q.hum * q.hum);
+      const gain = !near[j] ? -60 : -19 + clamp(lvl[j] - loud, -30, 6) * (words ? 0.9 : 0.7) + 3 - (1 - sv[j]) * 16 * q.hum ** 2 + gestureAt(g.pts, i / M, 3) * 0.6 * q.hum;
+      frameOut(src, 12 * Math.log2(tune(profile, q.hum, own, droop, gestureAt(g.pts, i / M)) / profile.basePitch), gain, voiced, gestureAt(g.pts, i / M, 2));
     }
     cursor = s.b;
   });
   silence(Math.round(0.25 / dt));
 
-  if (q.pitch) { const seen = new Map(); for (const t of T) { if (!seen.has(t.env)) seen.set(t.env, resize(t.env, q.pitch, new Float32Array(K))); t.env = seen.get(t.env); } }
+  if (q.pitch) { const seen = new Map(); for (const t of T) { if (t.sized) continue; if (!seen.has(t.env)) seen.set(t.env, resize(t.env, q.pitch, new Float32Array(K))); t.env = seen.get(t.env); } }
 
   // smooth parameters over time, then sing it
   const st = Float64Array.from(T, (t) => t.st), gn = Float64Array.from(T, (t) => t.gain), W = 4;
@@ -381,15 +422,18 @@ export function renderStudio(input, sr, opts = {}, onProgress = () => {}, profil
     let s = 0, w = 0, g = 0, gw = 0;
     for (let j = -W; j <= W; j++) { const o = T[i + j]; if (!o) continue; const c = W + 1 - Math.abs(j); if (o.gain > -90) { s += st[i + j] * c; w += c; } if (Math.abs(j) < 3) { g += 10 ** (gn[i + j] / 20) * (3 - Math.abs(j)); gw += 3 - Math.abs(j); } }
     t.f0 = profile.basePitch * 2 ** ((q.pitch + (w ? s / w : 0)) / 12); t.gain = 20 * Math.log10(g / gw + 1e-6);
-    t.rasp *= profile.growl * q.rasp;
+    t.rasp *= profile.growl * q.rasp * (t.src != null ? 0.35 : 1);
   });
   const total = T.length * HOP, out = new Float32Array(total), mix = new Float64Array(K);
+  syn.lead = 1024;
   for (let p = 0; p < total; p += HOP) {
     const end = p + HOP;
     syn.run(end, (t) => {
       const u = t / HOP, i = Math.min(T.length - 1, u | 0), A = T[i], B = T[Math.min(T.length - 1, i + 1)], c = u - i;
-      for (let k = 0; k < K; k++) mix[k] = A.env[k] + (B.env[k] - A.env[k]) * c;
-      return { env: mix, f0: lerp(A.f0, B.f0, c), gain: lerp(A.gain, B.gain, c), voiced: lerp(A.voiced, B.voiced, c), rasp: lerp(A.rasp, B.rasp, c) };
+      const real = A.src != null, same = real === (B.src != null);
+      for (let k = 0; k < K; k++) mix[k] = same ? A.env[k] + (B.env[k] - A.env[k]) * c : A.env[k];
+      const s = real ? A.src + (same && B.src - A.src < 3 && B.src >= A.src ? (B.src - A.src) * c : 0) : 0, i0 = clamp(Math.round(s), 0, F - 1);
+      return { src: real ? { x: input, mask: 0, centre: s * HOP, period: sr / smooth[i0], end: input.length + N } : null, own: real && same ? lerp(A.own, B.own, c) : A.own, env: mix, f0: lerp(A.f0, B.f0, c), gain: lerp(A.gain, B.gain, c), voiced: lerp(A.voiced, B.voiced, c), rasp: lerp(A.rasp, B.rasp, c) };
     });
     syn.read(out, p, HOP); if ((p / HOP) % 100 === 0) onProgress(0.5 + 0.5 * p / total);
   }
