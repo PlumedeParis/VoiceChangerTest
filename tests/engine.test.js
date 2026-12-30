@@ -1,0 +1,35 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Analyzer, LiveEngine, renderStudio, encodeWav, N } from '../js/engine.js';
+const SR = 48000;
+// Buzz through two vowel-like resonances, in half-second syllables.
+function vowel(f0, sec = 2, amp = 0.3) {
+  const x = new Float32Array(SR * sec); let ph = 0; const z = [[700, 90, 0, 0], [1200, 110, 0, 0]];
+  for (let i = 0; i < x.length; i++) {
+    ph += f0 / SR; let v = 0; if (ph >= 1) { ph -= 1; v = 1; }
+    let y = 0; for (const r of z) { const R = Math.exp(-Math.PI * r[1] / SR), o = v + 2 * R * Math.cos(2 * Math.PI * r[0] / SR) * r[2] - R * R * r[3]; r[3] = r[2]; r[2] = o; y += o; }
+    x[i] = y * amp * 0.2 * ((i / SR) % 0.5 < 0.35 ? 1 : 0);
+  }
+  return x;
+}
+const live = (x, p = {}) => { const e = new LiveEngine(SR), y = new Float32Array(x.length); Object.assign(e.params, p); for (let i = 0; i + 128 <= x.length; i += 128) e.process(x.subarray(i, i + 128), y.subarray(i, i + 128)); return y; };
+const rms = (x) => Math.sqrt(x.reduce((a, v) => a + v * v, 0) / x.length);
+function medianPitch(x) { const a = new Analyzer(SR), f = []; for (let i = 0; i + N < x.length; i += 1024) { const s = Float64Array.from(x.subarray(i, i + N)); if (rms(s) < 0.02) continue; const [p, c] = a.pitch(s); if (c > 0.75) f.push(p); } return f.sort((p, q) => p - q)[f.length >> 1]; }
+
+for (const f of [100, 220, 330]) test(`a ${f} Hz voice lands in the villager's range`, () => {
+  for (const y of [live(vowel(f)), renderStudio(vowel(f), SR).audio]) { const p = medianPitch(y); assert.ok(p > 80 && p < 200, `pitch ${p}`); assert.ok(rms(y) > 0.03, `level ${rms(y)}`); assert.ok(y.every((v) => Number.isFinite(v) && Math.abs(v) <= 1)); }
+});
+test('a quiet and a loud speaker come out about equally loud', () => {
+  const d = 20 * Math.log10(rms(live(vowel(140, 4, 0.5)).subarray(SR * 2)) / rms(live(vowel(140, 4, 0.05)).subarray(SR * 2))); assert.ok(Math.abs(d) < 6, `${d} dB`);
+});
+test('silence and room noise stay quiet', () => {
+  assert.equal(rms(live(new Float32Array(SR))), 0);
+  let s = 1; const n = Float32Array.from({ length: SR * 4 }, () => ((s = (s * 16807) % 2147483647) / 1073741824 - 1) * 0.004); assert.ok(rms(live(n).subarray(SR * 2)) < 0.01, `${rms(live(n).subarray(SR * 2))}`);
+});
+test('baby setting is 7 semitones up', () => {
+  const r = medianPitch(live(vowel(140), { pitch: 7, rasp: 0 })) / medianPitch(live(vowel(140), { rasp: 0 })); assert.ok(r > 1.25 && r < 1.8, `${r}`);
+});
+test('studio survives empty and silent input, and WAV size is right', () => {
+  for (const n of [0, 100, SR]) assert.ok(renderStudio(new Float32Array(n), SR).audio.every(Number.isFinite));
+  assert.equal(encodeWav(new Float32Array(10), SR).byteLength, 64);
+});
