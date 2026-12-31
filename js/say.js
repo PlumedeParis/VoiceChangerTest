@@ -1,7 +1,7 @@
 // Text to speech: turns typed words into a plain voice, which Studio then turns into the villager.
 // The model is Supertonic 2 by Supertone (shrunk to 8 bits here). Its licence is in model/studio/SPEECH-LICENSE.txt.
 export const SAY_RATE = 44100;
-const CHUNK = 512 * 6, WIDTH = 144, STEPS = 5, PAUSE = 0.3, PACE = 1.15; // PACE: 1 is the model's own, rather slow reading
+const CHUNK = 512 * 6, WIDTH = 144, STEPS = 8, PAUSE = 0.3, PACE = 1.15; // PACE: 1 is the model's own, rather slow reading
 
 export function tidy(text) { // only what the model can read
   let t = text.normalize('NFC').replace(/\p{Extended_Pictographic}|\uFE0F|\u200D/gu, '').replace(/[–‑—]/g, '-').replace(/[“”«»]/g, '"').replace(/[‘’´`]/g, "'").replace(/…/g, '...').replace(/[_[\]|/#→←♥☆♡©\\<>{}*~^]/g, ' ').replace(/\s+/g, ' ').replace(/ ([,.;:!?])/g, '$1').trim();
@@ -14,9 +14,11 @@ export function sentences(text, most = 220) { // short enough to say in one brea
   } return out;
 }
 // parts: { ort, open(name), style } - one model is held at a time, for phones
+// Very short sentences read alone lose words, so they are read together with their neighbours.
+export function together(list, least = 60, most = 220) { const out = []; for (const s of list) { const l = out[out.length - 1]; if (l && (l.length < least || s.length < least) && l.length + s.length < most) out[out.length - 1] += ` ${s}`; else out.push(s); } return out; }
 export async function speak(text, lang, { ort, open, style }, tell = () => {}) {
   const f32 = (d, dims) => new ort.Tensor('float32', d instanceof Float32Array ? d : Float32Array.from(d), dims), ttl = f32(style.ttl, style.ttlDims), dp = f32(style.dp, style.dpDims);
-  const list = sentences(text).map((s) => { const t = `<${lang}>${s.normalize('NFKD')}</${lang}>`, ids = BigInt64Array.from(Array.from({ length: t.length }, (_, i) => BigInt(style.index[t.charCodeAt(i)] ?? -1))); return { ids: new ort.Tensor('int64', ids, [1, t.length]), mask: f32(new Float32Array(t.length).fill(1), [1, 1, t.length]) }; });
+  const list = together(sentences(text)).map((s) => { const t = `<${lang}>${s.normalize('NFKD')}</${lang}>`, ids = BigInt64Array.from(Array.from({ length: t.length }, (_, i) => BigInt(style.index[t.charCodeAt(i)] ?? -1))); return { ids: new ort.Tensor('int64', ids, [1, t.length]), mask: f32(new Float32Array(t.length).fill(1), [1, 1, t.length]) }; });
   if (!list.length) throw new Error('Nothing to say');
   const time = await open('say-time'); for (const s of list) s.n = Math.floor((await time.run({ text_ids: s.ids, style_dp: dp, text_mask: s.mask })).duration.data[0] / PACE * SAY_RATE); await time.release(); tell(0.05);
   const read = await open('say-text'); for (const s of list) s.emb = (await read.run({ text_ids: s.ids, style_ttl: ttl, text_mask: s.mask })).text_emb; await read.release(); tell(0.15);

@@ -159,7 +159,7 @@ async function speakWords() {
     if (d.failed) return fail(); if (d.stage === 'fetch') return say(t('Fetching the speaking part, only this once: {a} of {b}', { a: Math.round(d.progress * d.mb), b: MB(d.mb * 1e6) })); if (d.stage) return say(t('Reading your words: {n}%', { n: Math.round(d.progress * 100) }));
     end(); showStored(); load(d.audio.subarray(0, MAX * d.sr), d.sr, 'villager-says');
   };
-  w.postMessage({ text, lang: lang() });
+  loadingGrunts.then(() => { if (worker === w) w.postMessage({ text, lang: lang(), grunts }); });
 }
 const canSay = () => { $('say').disabled = !/[\p{L}\p{N}]/u.test($('words').value); };
 $('words').oninput = canSay; $('say').onclick = speakWords;
@@ -303,38 +303,40 @@ function bubble(who, text, more) { const li = document.createElement('li'); li.c
 function chips(list) { $('chips').replaceChildren(...list.map((s) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = s; b.onclick = () => ask(s); return b; })); }
 function showBag(bag) { const b = bag ?? bagOf() ?? { emerald: 10, wheat: 60, stick: 64, coal: 30, paper: 48 }; if (named) $('bag-list').replaceChildren(...Object.entries(b).map(([k, n]) => { const li = document.createElement('li'); li.textContent = named(n, k, lang() === 'fr'); return li; })); }
 function showOffer(o) { $('offer').hidden = !o; if (!o || !named) return; const fr = lang() === 'fr'; $('offer-take').textContent = named(...o.take, fr); $('offer-give').textContent = named(...o.give, fr); }
-function hear(part, id) { // his sentences come one by one and are lined up
-  if (id !== asked) return; const s = speaker ??= { ctx: new AudioContext(), on: new Set(), end: 0 }, buf = s.ctx.createBuffer(1, part.x.length, part.sr), n = s.ctx.createBufferSource(); buf.copyToChannel(part.x, 0); n.buffer = buf; n.connect(s.ctx.destination); s.ctx.resume();
-  const from = Math.max(s.end, s.ctx.currentTime + 0.05), k = part.track; s.end = from + buf.duration; s.on.add(n); n.start(from); n.onended = () => { s.on.delete(n); if (!s.on.size) face = REST; };
-  (function tick() { if (speaker !== s || s.ctx.currentTime >= from + buf.duration) return; const at = s.ctx.currentTime - from; if (at >= 0) { const i = Math.min(k.f0.length - 1, Math.floor(at / k.step)); face = { level: k.level[i], mouth: k.mouth[i], f0: k.f0[i] }; } requestAnimationFrame(tick); })();
+// What he says comes in pieces. He starts once the rest will surely be ready in time, so he never stops halfway.
+function follow(s, from, long, k) { (function tick() { if (speaker !== s || s.ctx.currentTime >= from + long) return; const at = s.ctx.currentTime - from; if (at >= 0) { const i = Math.min(k.f0.length - 1, Math.floor(at / k.step)); face = { level: k.level[i], mouth: k.mouth[i], f0: k.f0[i] }; } requestAnimationFrame(tick); })(); }
+function grunt(kind) { // one of his real noises
+  const list = grunts?.filter((g) => (g.x.length / g.rate > 0.7) === (kind === 'hrmm')); if (!list?.length) return null; const g = list[Math.floor(Math.random() * list.length)], w = Math.round(g.rate * 0.02), n = Math.ceil(g.x.length / w), level = Float32Array.from({ length: n }, (_, i) => { let e = 0; for (let j = i * w; j < Math.min(g.x.length, (i + 1) * w); j++) e += g.x[j] ** 2; return Math.min(1, Math.sqrt(e / w) * 6); });
+  return { x: g.x.map((v) => v * 1.2), sr: g.rate, track: { step: 0.02, level, mouth: level, f0: Float32Array.from({ length: n }, (_, i) => g.f0[Math.floor(i * 0.02 * 20)] || 180) } };
 }
+async function hear(d, id) {
+  const s = speaker; if (!s || id !== asked || s.broken && d.clip) return; $('counter').dataset.said = d.last ? 'all' : 'part'; const slot = { wait: d.wait ?? 0, last: !!d.last }; s.line.push(slot);
+  if (d.clip) { try { slot.buf = await s.ctx.decodeAudioData(d.clip); slot.track = d.track; } catch { if (!s.broken && id === asked) { s.broken = true; s.line = []; clerk?.postMessage({ chat: 'read', live: true, read: d.text, id, lang: lang(), voice: chatVoice() }); } return; } } // a browser that cannot open the recording: said live
+  else { const p = d.part ?? grunt(d.noise); if (p) { slot.buf = s.ctx.createBuffer(1, p.x.length, p.sr); slot.buf.copyToChannel(p.x, 0); slot.track = p.track; } }
+  slot.done = true; if (speaker !== s || id !== asked) return; s.ctx.resume(); const wait = s.line.findIndex((q) => !q.done), ready = wait < 0 ? s.line : s.line.slice(0, wait); if (!ready.length) return; // always in order
+  const { last, wait: rest } = ready[ready.length - 1], have = ready.reduce((n, q) => n + (q.buf?.duration ?? 0), 0) + (s.going ? Math.max(0, s.end - s.ctx.currentTime) : 0); if (!last && !s.going && have * 1000 < rest * 1.2 + 150) return; s.going = !last;
+  for (const q of s.line.splice(0, ready.length)) { if (!q.buf) continue; const n = s.ctx.createBufferSource(); n.buffer = q.buf; n.connect(s.ctx.destination); const from = Math.max(s.end, s.ctx.currentTime + 0.05); s.end = from + q.buf.duration + (q.last ? 0.35 : 0.05); s.on.add(n); n.start(from); n.onended = () => { s.on.delete(n); if (!s.on.size) face = REST; }; follow(s, from, q.buf.duration, q.track); }
+}
+const mouthpiece = () => ({ ctx: new AudioContext(), on: new Set(), line: [], end: 0, going: false });
 async function openShop() {
   if (clerk) return clerk; await Promise.all([loading, loadingVoice, names]); if (clerk || $('chat').hidden) return clerk; if (!model || !singer) { say(t('A part of this page did not load. Check your connection and reload the page.'), true); return null; }
   const w = clerk = new Worker(new URL('./studio-worker.js', import.meta.url), { type: 'module' }); say(t('He is walking to the counter…'));
   const broke = () => { if (clerk !== w) return; leaveChat(); say(t('He could not answer here. Close other tabs and apps, then try again.'), true); }; w.onerror = broke;
   w.onmessage = ({ data: d }) => {
-    if (d.failed) return broke(); if (d.awake) { if (!thinking) say(''); return; } if (d.stage || d.id !== asked) return;
-    if (d.reply) { thinking = false; say(''); document.querySelector('#log .wait')?.remove(); bubble('him', d.reply.say); chips(d.reply.chips); showOffer(d.offer); keep('hrmm-bag', JSON.stringify(d.bag)); showBag(d.bag); if (d.reply.traded) scene?.cheer(); if (d.reply.search) lookUp(d.reply.search, d.id); }
-    if (d.part) hear(d.part, d.id);
+    if (d.failed) return broke(); if (d.awake) { if (!thinking) { say(''); if ($('log').children.length === 1 && !speaker) { speaker = mouthpiece(); w.postMessage({ chat: 'read', read: $('log').textContent, id: asked, lang: lang(), voice: chatVoice() }); } } return; } if (d.stage || d.id !== asked) return;
+    if (d.reply) { $('counter').dataset.said = 'part'; thinking = false; say(''); document.querySelector('#log .wait')?.remove(); bubble('him', d.reply.say, source(d.reply.from)); chips(d.reply.chips); showOffer(d.offer); keep('hrmm-bag', JSON.stringify(d.bag)); showBag(d.bag); if (d.reply.traded) scene?.cheer(); if (d.reply.search) bubble('him wait', '…'); }
+    if (d.part || d.noise || d.clip) hear(d, d.id);
   };
   w.postMessage({ chat: 'wake', lang: lang(), model, singer, bag: bagOf() }); return w;
+}
+function source(from) { // where looked-up text comes from
+  if (!from || !/^https:\/\/(fr\.)?minecraft\.wiki\//.test(from.url)) return null; const a = document.createElement('a'); a.href = from.url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = `${from.title}, Minecraft Wiki (CC BY-NC-SA)`; return a;
 }
 const chatVoice = () => { const { pitch, rasp } = voice(); return { pitch, rasp }; };
 async function ask(text) {
   text = text.trim(); if (!text || !clerk && !await installed(CHAT[lang()], () => { if (!$('chat').hidden) ask(text); })) return;
-  hush(); const id = asked; speaker = { ctx: new AudioContext(), on: new Set(), end: 0 }; document.querySelector('#log .wait')?.remove(); bubble('you', text); chips([]); thinking = true; bubble('him wait', '…'); // the sound is opened here, while your press still counts
+  hush(); const id = asked; speaker = mouthpiece(); document.querySelector('#log .wait')?.remove(); bubble('you', text); chips([]); thinking = true; bubble('him wait', '…'); // the sound is opened here, while your press still counts
   const w = await openShop(); if (!w || id !== asked) return; w.postMessage({ chat: 'ask', ask: text, id, lang: lang(), voice: chatVoice() });
-}
-async function lookUp(what, id) { // only when you ask him to
-  const fr = lang() === 'fr', home = `https://${fr ? 'fr.' : ''}minecraft.wiki`; let page = null, bad = false;
-  try {
-    const q = new URLSearchParams({ action: 'query', format: 'json', origin: '*', generator: 'search', gsrsearch: what, gsrlimit: '1', prop: 'extracts|info', inprop: 'url', exintro: '1', explaintext: '1' }), r = await fetch(`${home}/api.php?${q}`, { signal: AbortSignal.timeout(12000), credentials: 'omit', referrerPolicy: 'no-referrer' }); if (!r.ok) throw new Error(r.status);
-    page = Object.values((await r.json()).query?.pages ?? {})[0];
-  } catch (e) { console.warn('The wiki did not answer.', e); bad = true; }
-  if (id !== asked) return; const intro = (page?.extract ?? '').replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ').trim(), some = (intro.match(/[^.!?]+[.!?]+(?=\s|$)/g) ?? []).reduce((a, s) => (a.length + s.length < 260 || !a ? a + s : a), '').trim().slice(0, 400);
-  const text = bad ? t('The book is closed. Is the internet gone?') : some ? `${t('The book says:')} ${some}` : t('The book says nothing about that. Hrmm. Try another word.');
-  let from = null; if (some && !bad) { from = document.createElement('a'); from.href = new URL(page.fullurl, home).href; from.target = '_blank'; from.rel = 'noopener'; from.textContent = `${page.title}, Minecraft Wiki (CC BY-NC-SA)`; if (!/^https:\/\/(fr\.)?minecraft\.wiki\//.test(from.href)) from = null; }
-  bubble('him', text, from); clerk?.postMessage({ chat: 'read', read: text, id, lang: lang(), voice: chatVoice() });
 }
 $('ask').onsubmit = (e) => { e.preventDefault(); const v = $('ask-text').value; if (!v.trim()) return; $('ask-text').value = ''; ask(v); };
 $('bag-reset').onclick = () => { try { localStorage.removeItem('hrmm-bag'); } catch { /* private window */ } leaveChat(); showBag(); openShop(); };
