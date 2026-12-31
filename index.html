@@ -8,7 +8,9 @@
 <title>Hrmm: villager voice changer</title>
 <meta name="description" content="Talk like a Minecraft villager, live or as a finished recording. Runs in your browser.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 10' shape-rendering='crispEdges'><path fill='%23bd8b72' d='M0 0h8v10H0z'/><path fill='%23412c23' d='M1 3h6v1H1z'/><path fill='%23fff' d='M1 4h1v1H1zM6 4h1v1H6z'/><path fill='%23127a2c' d='M2 4h1v1H2zM5 4h1v1H5z'/><path fill='%239c6a54' d='M3 5h2v4H3z'/></svg>">
-<link rel="stylesheet" href="style.css?v=0.20.0">
+<link rel="manifest" href="app.webmanifest">
+<link rel="apple-touch-icon" href="icons/192.png">
+<link rel="stylesheet" href="style.css?v=0.21.0">
 </head>
 <body>
 <header>
@@ -17,7 +19,7 @@
     <label><input type="radio" name="lang" value="en" checked><span>English</span></label>
     <label lang="fr"><input type="radio" name="lang" value="fr"><span>Français</span></label>
   </div>
-  <span id="version">v0.20.0</span>
+  <span id="version">v0.21.0</span>
 </header>
 
 <div id="stage">
@@ -114,6 +116,18 @@
     <button id="reset">Back to normal</button>
   </details>
 
+  <details id="app" class="card">
+    <summary>Install as an app</summary>
+    <p class="hint">Hrmm gets its own icon and window, and works without internet.</p>
+    <button id="app-go" class="main" hidden>Install the app</button>
+    <ul id="app-steps">
+      <li><b>Android:</b> <span>open the browser menu (three dots), then "Add to home screen" or "Install app".</span></li>
+      <li><b>iPhone or iPad:</b> <span>press the Share button, then "Add to Home Screen".</span></li>
+      <li><b>Computer:</b> <span>in Chrome or Edge, press the install icon at the right of the address bar.</span></li>
+    </ul>
+    <p class="hint" id="app-note" role="status"></p>
+  </details>
+
   <details id="ai" class="card">
     <summary>Storage</summary>
     <div class="row"><span id="ai-size">On this device: checking…</span><button id="ai-delete" disabled>Delete AI</button></div>
@@ -124,11 +138,11 @@
         <li>Reload this page and come back to Studio. It should still say "On this device: 0 MB".</li>
         <li>To check without trusting this page, reload first, then open your browser's settings, find the list of stored site data (in Chrome: Settings, Site settings) and look for <b id="ai-site"></b>. It should be gone or very small. The number can take a moment to update.</li>
       </ol>
-      <p class="hint">A few small things stay, like your settings. To remove those too, delete the site's data on that same screen.</p>
+      <p class="hint">The page itself and your settings stay. To remove those too, delete the site's data on that same screen.</p>
     </details>
   </details>
   <footer>Your voice never leaves this browser. Fan project: not an official Minecraft product, not approved by or associated with Mojang or Microsoft.</footer>
 </main>
-<script type="module" src="js/app.js?v=0.20.0"></script>
+<script type="module" src="js/app.js?v=0.21.0"></script>
 </body>
 </html>

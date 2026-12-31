@@ -9,9 +9,11 @@ const loading = fetch(new URL('../model/villager.bin', import.meta.url)).then(as
 let goofyGrunts = null; const loadingGoofy = fetch(new URL('../model/goofy-grunts.bin', import.meta.url)).then(async (r) => { if (!r.ok) throw new Error(r.status); goofyGrunts = readGrunts(await r.arrayBuffer()); }).catch(() => {});
 const loadingVoice = Promise.all(['js/voice.wasm', 'model/voice.bin'].map(async (f) => { const r = await fetch(new URL(`../${f}`, import.meta.url)); if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })).then(([wasm, model]) => { singer = { wasm, model }; }).catch((e) => console.warn('New voice not loaded, using the older one.', e));
 const loadingGrunts = fetch(new URL('../model/grunts.bin', import.meta.url)).then(async (r) => { if (!r.ok) throw new Error(r.status); grunts = readGrunts(await r.arrayBuffer()); }).catch((e) => console.warn('Grunts not loaded, using synthetic ones.', e));
-if ('serviceWorker' in navigator && !self.crossOriginIsolated) navigator.serviceWorker.register('./sw.js').then(() => navigator.serviceWorker.ready).then(() => { // once, before anything is started
-  if (!live && !busy && !tape && !input && !sessionStorage.getItem('cores')) { sessionStorage.setItem('cores', '1'); location.reload(); }
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').then(() => navigator.serviceWorker.ready).then(({ active }) => {
+  if (!self.crossOriginIsolated && !live && !busy && !tape && !input && !sessionStorage.getItem('cores')) { sessionStorage.setItem('cores', '1'); return location.reload(); } // once, before anything is started
+  navigator.serviceWorker.onmessage = ({ data }) => { if (data.kept) { offline = true; appNote(); } }; active.postMessage({ keep: $('version').textContent }); // the whole page, for days without internet
 }).catch(() => {});
+let offline = false, offer = null;
 let scene = null;
 const $ = (id) => document.getElementById(id);
 const SR = 48000, MAX = 120;
@@ -261,7 +263,7 @@ $('setup-go').onclick = () => (setting ??= (async () => {
   $('setup-go').disabled = true; put($('setup-go'), 'Installing…'); $('setup-track').hidden = false; let broke = null; say(waiting ? t('Saved. He starts by himself when everything is installed.') : '');
   try { await install((a, b) => { $('setup-track').firstElementChild.style.width = `${a / b * 100}%`; put($('setup-note'), '{a} of {b}. Keep this page open.', { a: MB(a), b: MB(b) }); }); }
   catch (e) { console.warn('Installing stopped.', e); broke = e.name === 'QuotaExceededError' ? 'Not enough free space on this device: {n} more needed.' : 'The download stopped. Check your connection and press again: {n} left, the rest is kept.'; }
-  setting = null; unfinished = !!broke; await checkSetup(broke); showStored(); if (broke) return; if (!(await missing()).length) say(t('Everything is installed. Record, open a file or type some words.')); const go = waiting; waiting = null; go?.();
+  setting = null; unfinished = !!broke; await checkSetup(broke); appNote(); showStored(); if (broke) return; if (!(await missing()).length) say(t('Everything is installed. Record, open a file or type some words.')); const go = waiting; waiting = null; go?.();
 })());
 async function showStored() {
   const n = await stored().catch(() => 0); $('ai-size').textContent = t('On this device: {n}', { n: MB(n) }); $('ai-delete').disabled = !n; return n;
@@ -273,6 +275,13 @@ $('ai-delete').onclick = async () => {
   put($('ai-result'), left === 0 ? 'Deleted. The page looked again and found none of it left.' : 'Some of it could not be deleted. Close other tabs of this site and try again.'); $('ai-result').classList.toggle('bad', left !== 0);
   if (working) say(t('Stopped, because the AI was deleted.'));
 };
+// --- as an app ------------------------------------------------------------------
+const appNote = async () => { const all = canKeep && !(await missing().catch(() => [1])).length; put($('app-note'), offline && all ? 'Ready to work without internet.' : offline ? 'To use Studio without internet, press the green button at the top once.' : 'Not ready for use without internet yet. Keep the page open a moment.'); };
+$('app').hidden = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); offer = e; $('app-go').hidden = false; $('app-steps').hidden = true; });
+$('app-go').onclick = async () => { const e = offer; offer = null; if (!e) return; e.prompt(); await e.userChoice; $('app-go').hidden = true; $('app-steps').hidden = false; };
+addEventListener('appinstalled', () => { $('app').hidden = true; say(t('Installed. Look for the Hrmm icon.')); });
+
 $('ai-site').textContent = location.hostname; forgetOld().catch(() => {});
 
 function keep(k, v) { try { return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v); } catch { return null; } }
@@ -281,7 +290,7 @@ normal(); $('tune').open = innerWidth > 900;
 if (keep('hrmm-ears') === 'headphones') document.querySelector('[value=headphones]').checked = true;
 if (keep('hrmm-who') === 'goofy') document.querySelector('[value=goofy]').checked = true;
 if (keep('hrmm-lang') === 'fr') document.querySelector('[value=fr]').checked = true;
-earHint(); langHint(); canSay();
+earHint(); langHint(); canSay(); appNote();
 
 const tabs = ['studio', 'live'];
 const sky = (to) => { document.documentElement.dataset.mode = to; document.querySelector('[name=theme-color]').content = getComputedStyle(document.documentElement).backgroundColor; };

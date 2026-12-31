@@ -89,7 +89,7 @@ summary::after { content: ''; flex: none; width: 9px; height: 9px; margin: -4px 
 [open] > summary::after { transform: rotate(225deg); margin-top: 6px; }
 details[open] > summary { margin-bottom: 8px; }
 details .hint { margin: 8px 0; } details label:not(.check) { display: block; margin-top: 14px; font-weight: 500; }
-ol { padding-left: 1.3em; margin: 12px 0; } li { margin-bottom: 10px; overflow-wrap: anywhere; } a { color: var(--em); font-weight: 600; }
+ol, ul { padding-left: 1.3em; margin: 12px 0; } li { margin-bottom: 10px; overflow-wrap: anywhere; } a { color: var(--em); font-weight: 600; }
 select { display: block; width: 100%; min-height: 48px; margin-top: 6px; padding: 8px 12px; background: var(--well); border: 2px solid var(--line); border-radius: 14px; } option { background: var(--card); }
 #call { width: 100%; } #call-note { margin-top: 10px; font-weight: 500; } #call-note:empty { display: none; }
 #call-note.bad, #ai-result.bad { color: var(--red); }

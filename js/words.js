@@ -17,7 +17,7 @@ export const FR = {
   'Reload this page and come back to Studio. It should still say "On this device: 0 MB".': 'Recharge cette page et reviens dans Studio. Il doit toujours être écrit « Sur cet appareil : 0 Mo ».',
   'To check without trusting this page, reload first, then open your browser\'s settings, find the list of stored site data (in Chrome: Settings, Site settings) and look for': 'Pour vérifier sans croire cette page : recharge-la, ouvre les paramètres de ton navigateur, trouve la liste des données des sites (dans Chrome : Paramètres, Paramètres des sites) et cherche',
   '. It should be gone or very small. The number can take a moment to update.': '. Il doit avoir disparu ou être très petit. Le nombre peut mettre un moment à changer.',
-  'A few small things stay, like your settings. To remove those too, delete the site\'s data on that same screen.': 'Quelques petites choses restent, comme tes réglages. Pour les enlever aussi, supprime les données du site sur ce même écran.',
+  'The page itself and your settings stay. To remove those too, delete the site\'s data on that same screen.': 'La page et tes réglages restent. Pour les enlever aussi, supprime les données du site sur ce même écran.',
   'Which villager?': 'Quel villageois ?', 'Newsreader': 'Présentateur', 'Goofy villager': 'Villageois rigolo', 'Hrmm': 'Hrmm', 'Pitch': 'Hauteur', 'Grumble': 'Grognement', 'Acting': 'Jeu d’acteur', 'Speed': 'Vitesse', 'Grunt in long pauses': 'Grogner dans les longues pauses',
   'Your voice never leaves this browser. Fan project: not an official Minecraft product, not approved by or associated with Mojang or Microsoft.': 'Ta voix ne quitte jamais ce navigateur. Projet de fan : ce n’est pas un produit Minecraft officiel, et il n’est ni approuvé par Mojang ou Microsoft, ni associé à eux.',
   'This browser cannot use the microphone here. Open the page over https in a current browser.': 'Ce navigateur ne peut pas utiliser le micro ici. Ouvre la page en https dans un navigateur récent.',
@@ -73,6 +73,19 @@ export const FR = {
   'Back to normal': 'Remettre à la normale',
   'Storage': 'Stockage',
   'Could not start. Read what he says in his bubble.': 'Impossible de démarrer. Lis ce qu’il dit dans sa bulle.',
+  'Install as an app': 'Installer comme une appli',
+  'Hrmm gets its own icon and window, and works without internet.': 'Hrmm a sa propre icône et sa fenêtre, et marche sans internet.',
+  'Install the app': 'Installer l’appli',
+  'Android:': 'Android :',
+  'open the browser menu (three dots), then "Add to home screen" or "Install app".': 'ouvre le menu du navigateur (trois points), puis « Ajouter à l’écran d’accueil » ou « Installer l’application ».',
+  'iPhone or iPad:': 'iPhone ou iPad :',
+  'press the Share button, then "Add to Home Screen".': 'appuie sur le bouton Partager, puis « Sur l’écran d’accueil ».',
+  'Computer:': 'Ordinateur :',
+  'in Chrome or Edge, press the install icon at the right of the address bar.': 'dans Chrome ou Edge, clique sur l’icône d’installation à droite de la barre d’adresse.',
+  'Ready to work without internet.': 'Prêt à marcher sans internet.',
+  'To use Studio without internet, press the green button at the top once.': 'Pour utiliser Studio sans internet, appuie une fois sur le bouton vert en haut.',
+  'Not ready for use without internet yet. Keep the page open a moment.': 'Pas encore prêt sans internet. Garde la page ouverte un moment.',
+  'Installed. Look for the Hrmm icon.': 'Installé. Cherche l’icône Hrmm.',
 };
 let french = false;
 export const t = (en, vars = {}) => ((french && FR[en]) || en).replace(/\{(\w)\}/g, (_, k) => vars[k]);

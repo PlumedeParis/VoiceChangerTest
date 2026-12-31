@@ -150,3 +150,9 @@ test('the new Instant voice speaks at his pitch, on time, says hello, and is qui
   const e = make(), y = run(e, vowel).subarray(sr); assert.ok(e.latency / sr < 0.15); assert.ok(rms(y) > 0.02, `level ${rms(y)}`); for (const v of y) assert.ok(Math.abs(v) <= 1.01);
   assert.ok(rms(run(make(), new Float32Array(sr))) < 0.003);
 });
+test('the copy kept for days without internet has every file the page uses', async () => {
+  const { readdirSync, existsSync } = await import('node:fs'), at = (f) => new URL(`../${f}`, import.meta.url), sw = readFileSync(at('sw.js'), 'utf8'), PAGE = new Function(`${sw.slice(sw.indexOf('const PAGE'), sw.indexOf('const KEPT'))}; return PAGE;`)();
+  for (const f of PAGE) assert.ok(existsSync(at(f)), `${f} exists`);
+  for (const d of ['js', 'model', 'vendor', 'vendor/ort', 'fonts', 'icons']) for (const f of readdirSync(at(d), { withFileTypes: true })) if (f.isFile() && !/LICENSE|OFL/.test(f.name)) assert.ok(PAGE.includes(`${d}/${f.name}`), `${d}/${f.name} is kept`);
+  const m = JSON.parse(readFileSync(at('app.webmanifest'), 'utf8')); for (const i of m.icons) assert.ok(existsSync(at(i.src)));
+});
