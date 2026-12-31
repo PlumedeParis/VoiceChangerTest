@@ -55,8 +55,7 @@ $('sinkrow').hidden = !canSink;
 // --- instant ----------------------------------------------------------------
 const REST = { level: 0, mouth: 0, f0: 103 };
 let ready = '';
-const brain = () => (document.querySelector('[name=brain]:checked').value === 'ai' ? model : null);
-const brainHint = () => { put($('brainhint'), document.querySelector('[name=brain]:checked').value === 'ai' ? 'Sounds most like a villager. Studio takes its time for the best voice.' : 'Every word comes through, but he sounds more like you.'); $('acting').hidden = document.querySelector('[name=brain]:checked').value !== 'ai'; };
+const brain = () => model; // null until it has loaded: then the older engine steps in
 const onSpeakers = () => document.querySelector('[name=ears]:checked').value === 'speakers';
 const earHint = () => { put($('earhint'), onSpeakers() ? 'He says hello first, to learn how your room echoes. Stay quiet for two seconds.' : 'Clearest sound and no waiting.'); };
 let live = null, busy = false, face = REST;
@@ -96,9 +95,8 @@ function stopLive() { if (!live) return; $('call-note').textContent = ''; live.c
 $('go').onclick = () => (live ? stopLive() : startLive());
 const restart = () => { if (live) { stopLive(); startLive(); } };
 $('mic').onchange = restart;
-for (const r of document.querySelectorAll('[name=brain]')) r.onchange = () => { keep('hrmm-brain', r.value); brainHint(); whoRow(); restart(); convert(); };
 for (const r of document.querySelectorAll('[name=who]')) r.onchange = () => { keep('hrmm-who', r.value); convert(); };
-const who = () => document.querySelector('[name=who]:checked').value, whoRow = () => { $('who').hidden = $('studio').hidden || document.querySelector('[value=clear]').checked; };
+const who = () => document.querySelector('[name=who]:checked').value, whoRow = () => { $('who').hidden = $('studio').hidden; };
 for (const r of document.querySelectorAll('[name=ears]')) r.onchange = () => { keep('hrmm-ears', r.value); earHint(); restart(); };
 $('sink').onchange = () => live?.ctx.setSinkId($('sink').value).catch(() => say(t('Could not use that output.'), true));
 
@@ -171,7 +169,7 @@ const langHint = () => { speak(lang()); $('words').lang = lang(); for (const id 
 for (const r of document.querySelectorAll('[name=lang]')) r.onchange = () => { keep('hrmm-lang', r.value); if (!tape) say(''); langHint(); if (brain()) convert(); };
 async function convert() {
   if (!input) return;
-  if (deleted && brain() && !confirm(t('You deleted the AI. Download it again ({n})?', { n: MB(sizeOf(NEEDS[who()])) }))) return say(t('Nothing was downloaded. Choose "Clearer words" to convert without the AI.'));
+  if (deleted && brain() && !confirm(t('You deleted the AI. Download it again ({n})?', { n: MB(sizeOf(NEEDS[who()])) }))) return say(t('Nothing was downloaded.'));
   if (brain()) deleted = false; if (!model || !grunts) { const mine = input; await loading; await loadingGrunts; await loadingGoofy; if (input !== mine) return; } stopPlay(); if (worker) { worker.terminate(); worker = null; } output = null; $('play-out').disabled = true; $('save').disabled = $('share').disabled = true; draw($('w-out'), null);
   const w = worker = hire(); say(t('He is thinking it over…'));
   const fail = () => { w.terminate(); worker = null; say(t('The villager could not finish that clip. Try a shorter one.'), true); $('bar').style.width = 0; };
@@ -256,10 +254,9 @@ function keep(k, v) { try { return v === undefined ? localStorage.getItem(k) : l
 for (const k in VOICE) { $(k).value = VOICE[k]; paint(k); } paint('drawl'); paint('act');
 
 if (keep('hrmm-ears') === 'headphones') document.querySelector('[value=headphones]').checked = true;
-if (keep('hrmm-brain') === 'clear') document.querySelector('[value=clear]').checked = true;
 if (keep('hrmm-who') === 'goofy') document.querySelector('[value=goofy]').checked = true;
 if (keep('hrmm-lang') === 'fr') document.querySelector('[value=fr]').checked = true;
-earHint(); brainHint(); whoRow(); langHint(); canSay();
+earHint(); whoRow(); langHint(); canSay();
 
 const tabs = ['studio', 'live'];
 function show(to) {

@@ -15,7 +15,7 @@ Settings → Pages → Source: *Deploy from a branch* → pick the branch and `/
 
 ## The villager AI
 
-`model/villager.bin` (1.4 MB, 1.36 million weights) is a small neural network that does one thing: hear speech and say how a villager would sound. It runs in plain JavaScript in your browser (`js/net.js`, `js/ai.js`); your voice is never sent anywhere. If it cannot load, the page uses the older engine, which is also there as "Clearer words".
+`model/villager.bin` (1.4 MB, 1.36 million weights) is a small neural network that does one thing: hear speech and say how a villager would sound. It runs in plain JavaScript in your browser (`js/net.js`, `js/ai.js`); your voice is never sent anywhere. If it cannot load, the page falls back to the older engine.
 
 It learned by copying the large Studio model: first 1,200 clips of English and French speech, then 640 (mostly English) in Studio's current voice. Instant is meant for English for now. Eleven English clips, live mode, old lesson against new:
 
@@ -38,7 +38,7 @@ Studio does not use the small network's sound. It runs the large model itself in
 
 ## How it works
 
-"Clearer words": `js/engine.js` cuts speech into one slice per vocal-cord pulse, re-spaces the slices to a new melody and re-colours them. The words live inside the slices, so they survive. The Hrmm slider travels between two measured voices in `js/profile.js`:
+The older engine, `js/engine.js`, is only a backup now. It cuts speech into one slice per vocal-cord pulse, re-spaces the slices to a new melody and re-colours them. The words live inside the slices, so they survive. The Hrmm slider travels between two measured voices in `js/profile.js`:
 
 - **talking**: high (around 225 Hz), exaggerated melody that droops at the end of a phrase, hooty at 200-350 Hz and hollow at 650-950 Hz. Measured from villagers speaking in fan animation.
 - **calls**: low, wordless "hrrm", synthesised from pitch, mouth and loudness curves measured from the 12 calm in-game sounds.
