@@ -16,11 +16,17 @@ export function sentences(text, most = 220) { // short enough to say in one brea
 // parts: { ort, open(name), style } - one model is held at a time, for phones
 // Very short sentences read alone lose words, so they are read together with their neighbours.
 export function together(list, least = 60, most = 220) { const out = []; for (const s of list) { const l = out[out.length - 1]; if (l && (l.length < least || s.length < least) && l.length + s.length < most) out[out.length - 1] += ` ${s}`; else out.push(s); } return out; }
-export async function speak(text, lang, { ort, open, style }, tell = () => {}) {
+// A short sentence read on its own loses words ("want to" is gone), so he first says another one, which is cut off again.
+const SHORT = 60, LEAD = { en: 'I have something very important to tell you now.', fr: 'J’ai quelque chose de très important à te dire maintenant.' };
+export function afterLead(x, share, sr = SAY_RATE) { // where the first sentence ends: the clearest silence near where its share of the letters says it is
+  const w = Math.round(sr / 100), n = Math.floor(x.length / w), e = Float32Array.from({ length: n }, (_, i) => { let s = 0; for (let j = i * w; j < (i + 1) * w; j++) s += x[j] * x[j]; return Math.sqrt(s / w); }), top = Math.max(...e) * 0.025, near = share * n;
+  let best = 0, cut = Math.round(near); for (let i = Math.round(near * 0.65); i < Math.min(n, near * 1.35); i++) if (e[i] < top) { let j = i; while (j < n && e[j] < top) j++; const good = (j - i) * (1 - 0.8 * Math.abs((i + j) / 2 - near) / (0.35 * near + 1)); if (j < n - 8 && good > best) { best = good; cut = j; } i = j; } return Math.max(0, cut - 6) * w;
+}
+export async function speak(text, lang, { ort, open, style, pace = PACE }, tell = () => {}) {
   const f32 = (d, dims) => new ort.Tensor('float32', d instanceof Float32Array ? d : Float32Array.from(d), dims), ttl = f32(style.ttl, style.ttlDims), dp = f32(style.dp, style.dpDims);
-  const list = together(sentences(text)).map((s) => { const t = `<${lang}>${s.normalize('NFKD')}</${lang}>`, ids = BigInt64Array.from(Array.from({ length: t.length }, (_, i) => BigInt(style.index[t.charCodeAt(i)] ?? -1))); return { ids: new ort.Tensor('int64', ids, [1, t.length]), mask: f32(new Float32Array(t.length).fill(1), [1, 1, t.length]) }; });
+  const lead = LEAD[lang] ?? LEAD.en, list = together(sentences(text)).flatMap((s) => (s.length < SHORT ? [{ s: `${lead} ${s}`, cut: (lead.length + 1) / (lead.length + s.length + 1) }] : [{ s }])).map(({ s, cut }) => { const t = `<${lang}>${s.normalize('NFKD')}</${lang}>`, ids = BigInt64Array.from(Array.from({ length: t.length }, (_, i) => BigInt(style.index[t.charCodeAt(i)] ?? -1))); return { cut, ids: new ort.Tensor('int64', ids, [1, t.length]), mask: f32(new Float32Array(t.length).fill(1), [1, 1, t.length]) }; });
   if (!list.length) throw new Error('Nothing to say');
-  const time = await open('say-time'); for (const s of list) s.n = Math.floor((await time.run({ text_ids: s.ids, style_dp: dp, text_mask: s.mask })).duration.data[0] / PACE * SAY_RATE); await time.release(); tell(0.05);
+  const time = await open('say-time'); for (const s of list) s.n = Math.floor((await time.run({ text_ids: s.ids, style_dp: dp, text_mask: s.mask })).duration.data[0] / pace * SAY_RATE); await time.release(); tell(0.05);
   const read = await open('say-text'); for (const s of list) s.emb = (await read.run({ text_ids: s.ids, style_ttl: ttl, text_mask: s.mask })).text_emb; await read.release(); tell(0.15);
   const flow = await open('say-flow'); let done = 0;
   for (const s of list) {
@@ -29,6 +35,6 @@ export async function speak(text, lang, { ort, open, style }, tell = () => {}) {
     s.x = x;
   }
   await flow.release(); const mouth = await open('say-sound'), gap = Math.round(PAUSE * SAY_RATE), out = new Float32Array(list.reduce((a, s) => a + s.n + gap, gap)); let at = gap;
-  for (const s of list) { const w = (await mouth.run({ latent: f32(s.x, [1, WIDTH, s.L]) })).wav_tts.data; out.set(w.subarray(0, s.n), at); at += s.n + gap; }
-  await mouth.release(); tell(1); return out;
+  for (const s of list) { const w = (await mouth.run({ latent: f32(s.x, [1, WIDTH, s.L]) })).wav_tts.data; const y = s.cut ? w.subarray(afterLead(w.subarray(0, s.n), s.cut), s.n) : w.subarray(0, s.n); out.set(y, at); at += y.length + gap; }
+  await mouth.release(); tell(1); return out.slice(0, at);
 }
