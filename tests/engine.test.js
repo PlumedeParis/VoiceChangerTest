@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { Analyzer, LiveEngine, renderStudio, encodeWav, N } from '../js/engine.js';
 import { AiEngine, renderAi } from '../js/ai.js';
 import { FILES, place } from '../js/voice-store.js';
-import { sing } from '../js/hd.js';
+import { sing, perform } from '../js/hd.js';
 import { readModel } from '../js/net.js';
 const SR = 48000;
 const bin = readFileSync(new URL('../model/villager.bin', import.meta.url)), model = readModel(bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.length));
@@ -71,4 +71,12 @@ test('the Studio melody is high, lively, and leaves silence alone', () => {
 });
 test('every piece of the Studio voice is there, whole and small enough for GitHub', () => {
   for (const [name, sizes] of Object.entries(FILES)) sizes.forEach((s, i) => { assert.equal(readFileSync(new URL(place(name, i))).length, s, `${name}.${i}`); assert.ok(s < 5e7); });
+});
+
+test('words are acted: a long one is held, a punchy one drops, a question rises', () => {
+  const f0 = new Float64Array(420), loud = new Float64Array(420).fill(-70), word = (a, n, slope = 0, l = -20) => { for (let i = 0; i < n; i++) { f0[a + i] = 120 * 2 ** (slope * i / n / 12); loud[a + i] = l; } };
+  word(20, 90); word(140, 25); word(190, 22, 0, -14); word(260, 50); word(340, 45, 5); // ohhh / a / DONK / filler / question?
+  const p = perform(f0, loud), rise = (a, b) => 12 * Math.log2(p.hz[b] / p.hz[a]);
+  assert.ok(p.hold[65] > 1.15, `held ${p.hold[65]}`); assert.ok(p.hold[200] < 1.05); assert.ok(rise(192, 208) < -3, `drop ${rise(192, 208)}`); assert.ok(rise(355, 382) > 3, `rise ${rise(355, 382)}`); assert.ok(p.hz.every(Number.isFinite));
+  const calm = perform(f0, loud, { act: 0 }); assert.ok(calm.hold.every((h) => Math.abs(h - 1) < 1e-9));
 });

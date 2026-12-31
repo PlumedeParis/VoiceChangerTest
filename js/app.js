@@ -51,7 +51,7 @@ $('sinkrow').hidden = !canSink;
 const REST = { level: 0, mouth: 0, f0: 103 };
 let ready = '';
 const brain = () => (document.querySelector('[name=brain]:checked').value === 'ai' ? model : null);
-const brainHint = () => { $('brainhint').textContent = document.querySelector('[name=brain]:checked').value === 'ai' ? 'Sounds most like a villager. Studio takes its time for the best voice.' : 'Every word comes through, but he sounds more like you.'; $('chatter').parentElement.hidden = document.querySelector('[name=brain]:checked').value === 'ai'; };
+const brainHint = () => { $('brainhint').textContent = document.querySelector('[name=brain]:checked').value === 'ai' ? 'Sounds most like a villager. Studio takes its time for the best voice.' : 'Every word comes through, but he sounds more like you.'; $('chatter').parentElement.hidden = document.querySelector('[name=brain]:checked').value === 'ai'; $('acting').hidden = !$('chatter').parentElement.hidden; };
 const onSpeakers = () => document.querySelector('[name=ears]:checked').value === 'speakers';
 const earHint = () => { $('earhint').textContent = onSpeakers() ? 'He says hello first, to learn how your room echoes. Stay quiet for two seconds.' : 'Clearest sound and no waiting.'; };
 let live = null, busy = false, face = REST;
@@ -134,7 +134,7 @@ async function convert() {
     if (d.progress != null) { $('bar').style.width = `${d.progress * 100}%`; return; }
     output = { x: d.audio, sr: input.sr, track: d.track }; draw($('w-out'), output); showStored(); $('play-out').disabled = false; $('save').disabled = false; $('bar').style.width = 0; say(d.basic ? 'Ready, but the full voice could not load here, so this is the simpler one.' : `Ready: ${(d.audio.length / input.sr).toFixed(1)} s of villager.`); scene?.cheer(); worker.terminate(); worker = null;
   };
-  worker.postMessage({ audio: input.x, sr: input.sr, opts: { ...voice(), drawl: +$('drawl').value, chatter: $('chatter').checked }, model: brain() });
+  worker.postMessage({ audio: input.x, sr: input.sr, opts: { ...voice(), drawl: +$('drawl').value, act: +$('act').value, chatter: $('chatter').checked }, model: brain() });
 }
 // Your clip shows loudness; the villager's shows his tune, block by block.
 function draw(c, clip, head = 0) {
@@ -180,12 +180,13 @@ $('save').onclick = () => {
 
 // --- shared controls ----------------------------------------------------------
 const TEXT = {
+  act: (v) => (v < 0.15 ? 'calm' : v < 0.75 ? 'a little' : v < 1.25 ? 'like the news' : 'over the top'),
   hum: (v) => (v < 0.25 ? 'clear words' : v < 0.5 ? 'mumbled words' : v < 0.7 ? 'mostly hrmm' : 'only hrmm'),
   pitch: (v) => (v ? `${v > 0 ? '+' : ''}${v}` : 'normal'), rasp: (v) => (v < 0.4 ? 'smooth' : v < 1.4 ? 'normal' : 'gravelly'), drawl: (v) => (v < 1.03 ? 'your timing' : `${Math.round(v * 100 - 100)}% slower`),
 };
 function paint(id) { const e = $(id); e.style.setProperty('--v', `${(e.value - e.min) / (e.max - e.min) * 100}%`); const t = TEXT[id](+e.value); e.previousElementSibling.querySelector('output').textContent = t; e.setAttribute('aria-valuetext', t); }
 const send = () => live?.node.port.postMessage(voice());
-for (const id of ['hum', 'pitch', 'rasp', 'drawl']) { $(id).oninput = () => { paint(id); send(); }; $(id).onchange = convert; }
+for (const id of ['hum', 'pitch', 'rasp', 'drawl', 'act']) { $(id).oninput = () => { paint(id); send(); }; $(id).onchange = convert; }
 $('chatter').onchange = convert;
 
 // --- the downloaded AI --------------------------------------------------------
@@ -202,7 +203,7 @@ $('ai-delete').onclick = async () => {
 $('ai-site').textContent = location.hostname; forgetOld().catch(() => {}); showStored();
 
 function keep(k, v) { try { return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v); } catch { return null; } }
-for (const k in VOICE) { $(k).value = VOICE[k]; paint(k); } paint('drawl');
+for (const k in VOICE) { $(k).value = VOICE[k]; paint(k); } paint('drawl'); paint('act');
 
 if (keep('hrmm-ears') === 'headphones') document.querySelector('[value=headphones]').checked = true;
 if (keep('hrmm-brain') === 'clear') document.querySelector('[value=clear]').checked = true;
