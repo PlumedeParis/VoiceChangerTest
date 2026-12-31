@@ -9,7 +9,7 @@ const T = 500, SAMPLES = 80080, EDGE = 30, DIM = 768, OUT = 40000, HOP = OUT / 1
 // Average loudness of a real villager in third-octave bands from 100 Hz, in dB.
 const TONE = [-14.5, -6.3, 3.4, 6.8, 9.7, 9.3, 4.4, 3.5, 1.2, -5.4, -4.8, -4.9, -3.7, -9.1, -10.3, -14.5, -23.4, -24.7, -24.4];
 // Who is talking: how high he speaks, how lively, and his tone.
-const WHO = { news: { tone: TONE, style: {} }, goofy: { tone: TONE, style: { base: 165, low: 75 } } };
+const WHO = { news: { tone: TONE, style: {} }, goofy: { tone: [1, 4, 3, -4, -5, -1, 0, 2, 8, 8, 6, 2, 2, 0, -4, -8, -12, -22, -23], /* honky, a bit through the nose */ style: { base: 165, low: 75 } } };
 const DEFAULTS = { who: 'news', pitch: 0, rasp: 1, drawl: 1, hum: 0, act: 1, lang: 'en' };
 const st = (f) => 12 * Math.log2(Math.max(f, 1) / 100);
 
