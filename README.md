@@ -15,17 +15,16 @@ Settings → Pages → Source: *Deploy from a branch* → pick the branch and `/
 
 ## The villager AI
 
-`model/villager.bin` (2.8 MB, 1.36 million weights) is a small neural network that does one thing: hear speech and say how a villager would sound. It runs in plain JavaScript in your browser (`js/net.js`, `js/ai.js`); your voice is never sent anywhere. If it cannot load, the page uses the older engine, which is also there as "Clearer words".
+`model/villager.bin` (1.4 MB, 1.36 million weights) is a small neural network that does one thing: hear speech and say how a villager would sound. It runs in plain JavaScript in your browser (`js/net.js`, `js/ai.js`); your voice is never sent anywhere. If it cannot load, the page uses the older engine, which is also there as "Clearer words".
 
-It learned by copying a much larger fan model on 1,200 clips of English and French speech. Four English test clips, live mode:
+It learned by copying the large Studio model: first 1,200 clips of English and French speech, then 640 (mostly English) in Studio's current voice. Instant is meant for English for now. Eleven English clips, live mode, old lesson against new:
 
-| | sounds like the villagers (0-1) | words a speech recogniser got right |
-|---|---|---|
-| Clearer words (older engine) | 0.63 | 97% |
-| **AI villager** | **0.92** | **89%** |
-| the large model it copies | 0.91 | 93% |
-
-On speakers it never heard (English and French) it kept 83% of the words, and 67% in a noisy room. Names suffer most.
+| | before 0.12.0 | now | the real newsreader or Studio |
+|---|---|---|---|
+| usual pitch | 198 Hz | **251 Hz** | about 260 Hz |
+| tone, average error | 3.8 dB | **2.5 dB** | 1.4 dB |
+| words a speech recogniser got right | 77% | **80%** | |
+| voice likeness (0-1) | 0.89 | 0.88 | 0.91 |
 
 `training/` holds the scripts, for reference; the speech and the large model are not included.
 

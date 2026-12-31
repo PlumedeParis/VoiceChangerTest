@@ -3,13 +3,15 @@ import { PROFILE } from './profile.js';
 import { LiveEngine, Morpher, Synth, HOP, K, N, clamp, lerp, tune, resize, grunting, gestureAt, median, DEFAULTS } from './engine.js';
 import { Ears, VillagerNet, Downsampler, RATE, STEP, BANDS, BAND_HZ } from './net.js';
 
+// The network's own voice: the newsreader's pitch (Hz, as in Studio), and small tone corrections (Hz, dB) measured against him.
+const NEWS = { ...PROFILE, talk: { ...PROFILE.talk, pitch: 292 } }, FIX = [[0, 0], [250, 0], [317, -1], [400, -3], [504, -2], [635, 0], [1600, 1], [2540, 1], [4032, 0], [5080, 1], [6400, 3], [24000, 3]];
 const WIN = 512, dB = (p) => 10 * Math.log10(p + 1e-13);
 
 // 80 bands -> the synthesiser's bins, for any sample rate
 class Spread {
   constructor(sr) {
     this.i = new Uint8Array(K); this.t = new Float64Array(K); this.cut = new Float64Array(K); this.gain = 10 * Math.log10(sr / 24000);
-    for (let k = 0, j = 0; k < K; k++) { const f = k * sr / N; while (j < BANDS - 2 && f > BAND_HZ[j + 1]) j++; this.i[k] = j; this.t[k] = clamp((f - BAND_HZ[j]) / (BAND_HZ[j + 1] - BAND_HZ[j]), 0, 1); this.cut[k] = Math.max(0, f - 11800) / 1000 * 5; }
+    for (let k = 0, j = 0; k < K; k++) { const f = k * sr / N; while (j < BANDS - 2 && f > BAND_HZ[j + 1]) j++; this.i[k] = j; this.t[k] = clamp((f - BAND_HZ[j]) / (BAND_HZ[j + 1] - BAND_HZ[j]), 0, 1); let q = 0; while (q < FIX.length - 2 && f > FIX[q + 1][0]) q++; const [[a, u], [b, v]] = [FIX[q], FIX[q + 1]]; this.cut[k] = Math.max(0, f - 11800) / 1000 * 5 - lerp(u, v, clamp((f - a) / (b - a), 0, 1)); }
   }
   tone(b, out) { for (let k = 0; k < K; k++) { const i = this.i[k]; out[k] = b[i] + (b[i + 1] - b[i]) * this.t[k] - this.cut[k] + this.gain; } return out; }
   air(b, out) { for (let k = 0; k < K; k++) { const i = this.i[k]; out[k] = 10 ** ((b[i] + (b[i + 1] - b[i]) * this.t[k]) / 10); } return out; }
@@ -33,7 +35,7 @@ function between(a, b, c, gain) { // blend two steps
 }
 
 export class AiEngine extends LiveEngine {
-  constructor(sr, model, profile = PROFILE) {
+  constructor(sr, model, profile = NEWS) {
     super(sr, profile); this.syn = new Synth(sr); this.actor = new Actor(sr, model, profile); this.ears = new Ears(); this.down = new Downsampler(sr); this.r = sr / RATE;
     this.x = new Float64Array(4096); this.n = 0; this.i = 0; this.look = new Float64Array(WIN); this.q = []; this.mean = 0; this.known = 0; this.v = false; this.own = 0; this.high = -90; this.mute = 0; this.hush = new Float64Array(HOP);
     this.delay = Math.ceil((this.actor.net.look * STEP + WIN / 2 + STEP) * this.r + this.down.half + HOP + 2);
@@ -76,7 +78,7 @@ export class AiEngine extends LiveEngine {
   }
 }
 
-export function renderAi(input, sr, model, opts = {}, onProgress = () => {}, profile = PROFILE) {
+export function renderAi(input, sr, model, opts = {}, onProgress = () => {}, profile = NEWS) {
   const q = { ...DEFAULTS, drawl: 1, chatter: false, ...opts }, actor = new Actor(sr, model, profile), { net } = actor, L = net.look, ears = new Ears(), down = new Downsampler(sr), x = [];
   for (let i = 0; i < input.length + sr * 0.05; i += 1024) { const c = new Float64Array(1024); for (let j = 0; j < 1024; j++) c[j] = input[i + j] || 0; down.push(c, (s) => x.push(s)); }
   const F = Math.ceil(input.length / sr * RATE / STEP) + 1, feats = [], w = new Float64Array(WIN), zero = () => { w.fill(0); return ears.hear(w).slice(); };

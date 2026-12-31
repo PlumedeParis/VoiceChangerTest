@@ -12,9 +12,9 @@ export const BAND_HZ = Float64Array.from({ length: NB }, (_, i) => hz(mel(40) + 
 export function readModel(buffer) {
   const v = new DataView(buffer), n = v.getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 4, n)));
   let o = 4 + n; o += (4 - o % 4) % 4; const w = {};
-  for (const [name, shape] of head.tensors) {
+  for (const [name, shape, small] of head.tensors) {
     const rows = shape[0], cols = shape.slice(1).reduce((a, b) => a * b, 1), out = new Float32Array(rows * cols), scale = new Float32Array(buffer, o, rows); o += rows * 4;
-    const q = new Int16Array(buffer, o, rows * cols); o += rows * cols * 2; o += (4 - o % 4) % 4;
+    const q = new (small ? Int8Array : Int16Array)(buffer, o, rows * cols); o += rows * cols * (small ? 1 : 2); o += (4 - o % 4) % 4;
     for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) out[r * cols + c] = q[r * cols + c] * scale[r];
     w[name] = out;
   }
