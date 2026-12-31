@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { Analyzer, LiveEngine, renderStudio, encodeWav, N } from '../js/engine.js';
 import { AiEngine, renderAi } from '../js/ai.js';
 import { tidy, sentences } from '../js/say.js';
-import { FILES, place } from '../js/voice-store.js';
+import { FILES, FULL, place } from '../js/voice-store.js';
 import { sing, perform, meet, shapeMouth, pieces } from '../js/hd.js';
 import { readModel } from '../js/net.js';
 const SR = 48000;
@@ -125,4 +125,11 @@ test('real grunts: none at the default, always at the top of the slider, never c
 test('every script can at least be read by a browser', async () => {
   const { spawnSync } = await import('node:child_process'), { readdirSync } = await import('node:fs');
   for (const f of readdirSync(new URL('../js/', import.meta.url)).filter((n) => n.endsWith('.js'))) { const r = spawnSync(process.execPath, ['--input-type=module', '--check'], { input: readFileSync(new URL(`../js/${f}`, import.meta.url)) }); assert.equal(r.status, 0, `${f}: ${r.stderr}`); }
+});
+test('the goofy villager speaks lower than the newsreader and has his own noises', async () => {
+  const { readGrunts } = await import('../js/grunts.js'), { NEEDS } = await import('../js/voice-store.js'), b = readFileSync(new URL('../model/goofy-grunts.bin', import.meta.url)), bank = readGrunts(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
+  assert.ok(bank.length >= 8); for (const { x } of bank) for (const v of x) assert.ok(Math.abs(v) < 1);
+  for (const names of Object.values(NEEDS)) for (const n of names) assert.ok(FILES[n]?.[0] > 0 && FULL[n] > 0, n);
+  const f0 = Float64Array.from({ length: 200 }, (_, i) => (i % 60 < 45 ? 150 + 30 * Math.sin(i / 9) : 0)), loud = f0.map((f) => (f ? -20 : -60)), mid = (o) => { const s = Array.from(sing(f0, loud, o)).filter((h) => h > 0).sort((a, c) => a - c); return s[s.length >> 1]; };
+  assert.ok(Math.abs(mid({ base: 165, low: 75 }) - 165) < 15); assert.ok(mid({}) > 230);
 });

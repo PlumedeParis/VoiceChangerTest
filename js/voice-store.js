@@ -2,12 +2,13 @@
 export const STORE = 'hrmm-voice-3', OLD = ['hrmm-voice-1', 'hrmm-voice-2'];
 // Zipped, in pieces small enough for GitHub: bytes per piece, and bytes once unzipped.
 export const FILES = {content: [25000000, 23697814], tune: [7602177], sound: [8770313], memory: [2416409], engine: [3792479],
+  'goofy-tune': [8162555], 'goofy-sound': [9064702],
   'say-time': [646946], 'say-text': [4098165], 'say-flow': [19875173], 'say-sound': [14197971], 'say-style': [33426]};
 export const FULL = {content: 98475251, tune: 16136375, sound: 14429364, memory: 3162120, engine: 14848852,
+  'goofy-tune': 16030167, 'goofy-sound': 14429364,
   'say-time': 796989, 'say-text': 7185496, 'say-flow': 33968066, 'say-sound': 25642643, 'say-style': 304784};
 // What each job needs. The engine is shared, so it is only fetched once.
 export const NEEDS = { news: ['content', 'tune', 'sound', 'memory', 'engine'], goofy: ['content', 'goofy-tune', 'goofy-sound', 'engine'] };
-export const HAS_GOOFY = 'goofy-tune' in FILES; // his files are still being made
 export const SPEECH = ['engine', 'say-time', 'say-text', 'say-flow', 'say-sound', 'say-style'];
 export const sizeOf = (names) => names.flatMap((n) => FILES[n]).reduce((a, b) => a + b, 0);
 export const place = (name, i) => new URL(`../model/studio/${name}.${i}`, import.meta.url).href;

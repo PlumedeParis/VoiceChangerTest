@@ -2,11 +2,11 @@ import { readGrunts } from './grunts.js';
 import { encodeWav } from './engine.js';
 import { readModel } from './net.js';
 import { t, num, MB, put, speak } from './words.js';
-import { stored, remove, forgetOld, sizeOf, SPEECH, NEEDS, HAS_GOOFY } from './voice-store.js';
+import { stored, remove, forgetOld, sizeOf, SPEECH, NEEDS } from './voice-store.js';
 // The villager network. If it cannot be loaded, the page still works with the older voice engine.
 let model = null, grunts = null, singer = null;
 const loading = fetch(new URL('../model/villager.bin', import.meta.url)).then(async (r) => { if (!r.ok) throw new Error(r.status); model = readModel(await r.arrayBuffer()); }).catch((e) => console.warn('Villager network not loaded, using the basic voice.', e));
-let goofyGrunts = null; const loadingGoofy = HAS_GOOFY && fetch(new URL('../model/goofy-grunts.bin', import.meta.url)).then(async (r) => { if (!r.ok) throw new Error(r.status); goofyGrunts = readGrunts(await r.arrayBuffer()); }).catch(() => {});
+let goofyGrunts = null; const loadingGoofy = fetch(new URL('../model/goofy-grunts.bin', import.meta.url)).then(async (r) => { if (!r.ok) throw new Error(r.status); goofyGrunts = readGrunts(await r.arrayBuffer()); }).catch(() => {});
 const loadingVoice = Promise.all(['js/voice.wasm', 'model/voice.bin'].map(async (f) => { const r = await fetch(new URL(`../${f}`, import.meta.url)); if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })).then(([wasm, model]) => { singer = { wasm, model }; }).catch((e) => console.warn('New voice not loaded, using the older one.', e));
 const loadingGrunts = fetch(new URL('../model/grunts.bin', import.meta.url)).then(async (r) => { if (!r.ok) throw new Error(r.status); grunts = readGrunts(await r.arrayBuffer()); }).catch((e) => console.warn('Grunts not loaded, using synthetic ones.', e));
 if ('serviceWorker' in navigator && !self.crossOriginIsolated) navigator.serviceWorker.register('./sw.js').then(() => navigator.serviceWorker.ready).then(() => { // once, before anything is started
@@ -98,7 +98,7 @@ const restart = () => { if (live) { stopLive(); startLive(); } };
 $('mic').onchange = restart;
 for (const r of document.querySelectorAll('[name=brain]')) r.onchange = () => { keep('hrmm-brain', r.value); brainHint(); whoRow(); restart(); convert(); };
 for (const r of document.querySelectorAll('[name=who]')) r.onchange = () => { keep('hrmm-who', r.value); convert(); };
-const who = () => !HAS_GOOFY ? 'news' : document.querySelector('[name=who]:checked').value, whoRow = () => { $('who').hidden = !HAS_GOOFY || $('studio').hidden || !brain(); };
+const who = () => document.querySelector('[name=who]:checked').value, whoRow = () => { $('who').hidden = $('studio').hidden || document.querySelector('[value=clear]').checked; };
 for (const r of document.querySelectorAll('[name=ears]')) r.onchange = () => { keep('hrmm-ears', r.value); earHint(); restart(); };
 $('sink').onchange = () => live?.ctx.setSinkId($('sink').value).catch(() => say(t('Could not use that output.'), true));
 

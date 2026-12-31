@@ -57,6 +57,8 @@ Only numbers are stored. No recordings, game audio or game artwork are included.
 
 **French.** The villager model only learned from English villagers. For French, Studio skips the English sound memory, stays closer to your own melody, acts more gently, and moves his mouth like yours (`shapeMouth` in `js/hd.js`). It needs no extra download.
 
+**Goofy villager.** Studio's second voice, learned from 23 seconds of a friend's own villager acting, with their permission. It starts from the public RVC v2 base model and was trained for 8 minutes; training longer made the words worse. It shares the listening part and only adds `goofy-tune` and `goofy-sound` (17 MB, fetched when picked). It speaks around 165 Hz, has its own honky tone (`WHO` in `js/hd.js`) and its own noises (`model/goofy-grunts.bin`, made by the trained voice). On four English clips about as many words came through as with the newsreader (85% and 86%).
+
 **Typed words** (`js/say.js`) are read by a small speech model (39 MB, fetched only when first used), and that clip then goes through the same steps as a recording. If you publish the result, say that the voice is computer-made; the model's licence asks for it.
 
 `npm test` runs the engine tests. Third party: Three.js (MIT, `vendor/`), ONNX Runtime Web (MIT, `vendor/ort/`), ContentVec via `lengyue233/content-vec-best` (`model/studio/content.*`), Supertonic 2 by Supertone Inc. (OpenRAIL-M, `model/studio/say-*`, changed: weights stored in 8 bits; licence and use restrictions in `model/studio/SPEECH-LICENSE.txt`), Pixelify Sans (OFL, `fonts/`).
