@@ -108,3 +108,9 @@ test('long silences are skipped, and every sound is made exactly once', () => {
   const vol = new Float64Array(1000).fill(-90); vol.fill(-20, 100, 300); vol.fill(-25, 320, 400); vol.fill(-20, 700, 760); const p = pieces(vol, -20, 60), seen = new Uint8Array(1000);
   for (const [a, b] of p) { assert.ok(a >= 0 && b > a && b - a <= 60 && b <= 1000); for (let i = a; i < b; i++) seen[i]++; } assert.ok(seen.every((n) => n < 2)); vol.forEach((v, i) => { if (v > -70) assert.equal(seen[i], 1, `moment ${i}`); }); assert.equal(seen[500], 0); assert.deepEqual(pieces(new Float64Array(9).fill(-20), -20), [[0, 9]]);
 });
+test('every text on the page has a French version', async () => {
+  const { FR } = await import('../js/words.js'), read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8'), app = read('js/app.js'), page = read('index.html').split('<body>')[1].replace(/<script[\s\S]*?<\/script>|<span id="version">.*?<\/span>/g, '').replace(/&amp;/g, '&'), need = [];
+  for (const [, s] of page.matchAll(/>([^<>]+)</g)) if (/\p{L}/u.test(s)) need.push(s.trim()); for (const [, s] of page.matchAll(/(?:aria-label|placeholder)="([^"]+)"/g)) need.push(s);
+  for (const [, s] of app.matchAll(/(?<![\w.$])(?:t\(|put\(\$\('[\w-]+'\), )'((?:[^'\\]|\\.)+)'/g)) need.push(s); for (const [, s] of app.matchAll(/[?:] '([^']{12,})'(?= :|\)| : t)/g)) if (/^[A-Z].* /.test(s)) need.push(s);
+  assert.ok(need.length > 90, `${need.length}`); for (const s of need) assert.ok(FR[s], `no French for: ${s}`); for (const [en, fr] of Object.entries(FR)) assert.deepEqual((en.match(/\{\w\}/g) ?? []).sort(), (fr.match(/\{\w\}/g) ?? []).sort(), en);
+});

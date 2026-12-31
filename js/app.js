@@ -1,5 +1,6 @@
 import { encodeWav } from './engine.js';
 import { readModel } from './net.js';
+import { t, num, MB, put, speak } from './words.js';
 import { stored, remove, forgetOld, sizeOf, SPEECH, TOTAL } from './voice-store.js';
 // The villager network. If it cannot be loaded, the page still works with the older voice engine.
 let model = null;
@@ -16,7 +17,7 @@ const say = (t, bad) => { $('status').textContent = t; $('status').classList.tog
 // --- microphone -------------------------------------------------------------
 // The browser's own voice clean-up is off: it fights with a voice that talks over you.
 async function openMic() {
-  if (!navigator.mediaDevices?.getUserMedia || !window.AudioWorkletNode) throw new Error('This browser cannot use the microphone here. Open the page over https in a current browser.');
+  if (!navigator.mediaDevices?.getUserMedia || !window.AudioWorkletNode) throw new Error(t('This browser cannot use the microphone here. Open the page over https in a current browser.'));
   const id = $('mic').value;
   const stream = await navigator.mediaDevices.getUserMedia({ audio: {
     deviceId: id ? { exact: id } : undefined, channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
@@ -31,16 +32,16 @@ async function openMic() {
   return { ctx, src, stream, close() { stream.getTracks().forEach((t) => t.stop()); return ctx.close(); } };
 }
 function why(e) {
-  if (e.name === 'NotAllowedError') return 'The microphone is blocked. Allow it for this site in your browser, then try again.';
-  if (e.name === 'NotFoundError' || e.name === 'OverconstrainedError') return 'That microphone was not found. Plug it in or pick another one.';
-  if (e.name === 'NotReadableError') return 'Another program is using the microphone. Close it and try again.';
+  if (e.name === 'NotAllowedError') return t('The microphone is blocked. Allow it for this site in your browser, then try again.');
+  if (e.name === 'NotFoundError' || e.name === 'OverconstrainedError') return t('That microphone was not found. Plug it in or pick another one.');
+  if (e.name === 'NotReadableError') return t('Another program is using the microphone. Close it and try again.');
   return e.message;
 }
 async function listDevices() {
   const all = await navigator.mediaDevices.enumerateDevices();
   for (const [el, kind] of [[$('mic'), 'audioinput'], [$('sink'), 'audiooutput']]) {
     const was = el.value;
-    el.replaceChildren(new Option('Default', ''), ...all.filter((d) => d.kind === kind && d.deviceId && d.deviceId !== 'default').map((d) => new Option(d.label || 'Unnamed device', d.deviceId)));
+    el.replaceChildren(new Option(t('Default'), ''), ...all.filter((d) => d.kind === kind && d.deviceId && d.deviceId !== 'default').map((d) => new Option(d.label || t('Unnamed device'), d.deviceId)));
     el.value = was; if (el.selectedIndex < 0) el.value = '';
   }
 }
@@ -51,37 +52,36 @@ $('sinkrow').hidden = !canSink;
 const REST = { level: 0, mouth: 0, f0: 103 };
 let ready = '';
 const brain = () => (document.querySelector('[name=brain]:checked').value === 'ai' ? model : null);
-const brainHint = () => { $('brainhint').textContent = document.querySelector('[name=brain]:checked').value === 'ai' ? 'Sounds most like a villager. Studio takes its time for the best voice.' : 'Every word comes through, but he sounds more like you.'; $('chatter').parentElement.hidden = document.querySelector('[name=brain]:checked').value === 'ai'; $('acting').hidden = !$('chatter').parentElement.hidden; };
+const brainHint = () => { put($('brainhint'), document.querySelector('[name=brain]:checked').value === 'ai' ? 'Sounds most like a villager. Studio takes its time for the best voice.' : 'Every word comes through, but he sounds more like you.'); $('chatter').parentElement.hidden = document.querySelector('[name=brain]:checked').value === 'ai'; $('acting').hidden = !$('chatter').parentElement.hidden; };
 const onSpeakers = () => document.querySelector('[name=ears]:checked').value === 'speakers';
-const earHint = () => { $('earhint').textContent = onSpeakers() ? 'He says hello first, to learn how your room echoes. Stay quiet for two seconds.' : 'Clearest sound and no waiting.'; };
+const earHint = () => { put($('earhint'), onSpeakers() ? 'He says hello first, to learn how your room echoes. Stay quiet for two seconds.' : 'Clearest sound and no waiting.'); };
 let live = null, busy = false, face = REST;
 const voice = () => ({ hum: +$('hum').value, pitch: +$('pitch').value, rasp: +$('rasp').value });
 async function startLive() {
-  if (busy || live) return; busy = true; $('go').disabled = true; say('Waking the villager…');
+  if (busy || live) return; busy = true; $('go').disabled = true; say(t('Waking the villager…'));
   try {
     const m = await openMic(); await loading;
     m.node = new AudioWorkletNode(m.ctx, 'villager', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], processorOptions: { model: brain() } });
     m.node.port.postMessage(voice()); m.node.port.postMessage({ start: true, speakers: onSpeakers() });
     let hi = onSpeakers(), late = 0; m.node.port.onmessage = (e) => { if (live !== m) return; face = e.data;
-      if (!late) { late = e.data.late; const ms = Math.round(((m.ctx.baseLatency || 0) + (m.ctx.outputLatency || 0) + late / m.ctx.sampleRate) * 1000); ready = `Live. About ${ms} ms behind you.`; if (!hi) say(ready); } if (hi && !e.data.greeting) { hi = false; say(ready); } };
-    m.node.onprocessorerror = () => { stopLive(); say('The voice engine stopped. Start it again.', true); };
-    m.stream.getTracks()[0].onended = () => { if (live === m) { stopLive(); say('The microphone was disconnected.', true); } };
-    if (canSink && $('sink').value) await m.ctx.setSinkId($('sink').value).catch(() => say('Could not use that output, so the default is playing.', true));
+      if (!late) { late = e.data.late; const ms = Math.round(((m.ctx.baseLatency || 0) + (m.ctx.outputLatency || 0) + late / m.ctx.sampleRate) * 1000); ready = t('Live. About {n} ms behind you.', { n: ms }); if (!hi) say(ready); } if (hi && !e.data.greeting) { hi = false; say(ready); } };
+    m.node.onprocessorerror = () => { stopLive(); say(t('The voice engine stopped. Start it again.'), true); };
+    m.stream.getTracks()[0].onended = () => { if (live === m) { stopLive(); say(t('The microphone was disconnected.'), true); } };
+    if (canSink && $('sink').value) await m.ctx.setSinkId($('sink').value).catch(() => say(t('Could not use that output, so the default is playing.'), true));
     m.src.connect(m.node).connect(m.ctx.destination); live = m;
-    $('go').textContent = 'Stop'; $('go').classList.add('on'); ready = 'Live.'; say(hi ? 'Shh: he says hello and listens to your room.' : ready);
+    put($('go'), 'Stop'); $('go').classList.add('on'); ready = t('Live.'); say(hi ? t('Shh: he says hello and listens to your room.') : ready);
   } catch (e) { say(why(e), true); }
   busy = false; $('go').disabled = false;
 }
-function stopLive() { if (!live) return; live.close(); live = null; face = REST; $('go').textContent = 'Start talking'; $('go').classList.remove('on'); say(''); }
+function stopLive() { if (!live) return; live.close(); live = null; face = REST; put($('go'), 'Start talking'); $('go').classList.remove('on'); say(''); }
 $('go').onclick = () => (live ? stopLive() : startLive());
 const restart = () => { if (live) { stopLive(); startLive(); } };
 $('mic').onchange = restart;
 for (const r of document.querySelectorAll('[name=brain]')) r.onchange = () => { keep('hrmm-brain', r.value); brainHint(); restart(); convert(); };
 for (const r of document.querySelectorAll('[name=ears]')) r.onchange = () => { keep('hrmm-ears', r.value); earHint(); restart(); };
-$('sink').onchange = () => live?.ctx.setSinkId($('sink').value).catch(() => say('Could not use that output.', true));
+$('sink').onchange = () => live?.ctx.setSinkId($('sink').value).catch(() => say(t('Could not use that output.'), true));
 
 // --- studio -----------------------------------------------------------------
-const MB = (n) => `${Math.round(n / 1e6)} MB`;
 let deleted = false;
 let tape = null, input = null, output = null, worker = null, player = null, take = 'villager';
 // A worker that is done stays a while: it still has the models open and remembers the clip.
@@ -100,32 +100,32 @@ async function record() {
     node.port.onmessage = ({ data }) => {
       if (tape !== m) return; chunks.push(data); n += data.length;
       let s = 0; for (const v of data) s = Math.max(s, Math.abs(v)); face = { level: Math.max(face.level * 0.97, Math.min(1, s * 2)), mouth: 0.4, f0: 103 };
-      const t = n / m.ctx.sampleRate; say(`Recording ${t.toFixed(1)} s`); if (t >= MAX) stopRec();
+      const s2 = n / m.ctx.sampleRate; say(t('Recording {n} s', { n: num(s2, 1) })); if (s2 >= MAX) stopRec();
     };
     m.finish = () => { const x = new Float32Array(n); let o = 0; for (const c of chunks) { x.set(c, o); o += c.length; } return { x, sr: m.ctx.sampleRate }; };
-    m.src.connect(node); tape = m; $('rec').textContent = 'Stop'; $('rec').classList.add('on');
+    m.src.connect(node); tape = m; put($('rec'), 'Stop'); $('rec').classList.add('on');
   } catch (e) { say(why(e), true); }
   busy = false; $('rec').disabled = false;
 }
 function stopRec(use = true) {
   if (!tape) return; const m = tape; tape = null; const { x, sr } = m.finish(); m.close(); face = REST;
-  $('rec').textContent = 'Record again'; $('rec').classList.remove('on'); say(''); if (use) load(x, sr, 'villager');
+  put($('rec'), 'Record again'); $('rec').classList.remove('on'); say(''); if (use) load(x, sr, 'villager');
 }
 $('rec').onclick = () => (tape ? stopRec() : record());
 $('open').onclick = () => { wake(); $('file').click(); };
 $('file').onchange = () => { const f = $('file').files[0]; $('file').value = ''; if (f) openFile(f); };
 async function openFile(f) {
-  stopRec(false); say(`Opening ${f.name}…`);
+  stopRec(false); say(t('Opening {n}…', { n: f.name }));
   try {
     const b = await new OfflineAudioContext(1, 1, SR).decodeAudioData(await f.arrayBuffer());
     const n = Math.min(b.length, MAX * SR), x = new Float32Array(n);
     for (let c = 0; c < b.numberOfChannels; c++) { const d = b.getChannelData(c); for (let i = 0; i < n; i++) x[i] += d[i] / b.numberOfChannels; }
-    load(x, SR, f.name.replace(/\.[^.]+$/, '') + '-villager'); if (b.length > n) say(`Only the first ${MAX / 60} minutes were used.`);
-  } catch { say('That file could not be read as audio. Try a WAV, MP3 or M4A.', true); }
+    load(x, SR, f.name.replace(/\.[^.]+$/, '') + '-villager'); if (b.length > n) say(t('Only the first {n} minutes were used.', { n: MAX / 60 }));
+  } catch { say(t('That file could not be read as audio. Try a WAV, MP3 or M4A.'), true); }
 }
 function load(x, sr, name) {
   let pk = 0; for (const v of x) pk = Math.max(pk, Math.abs(v));
-  if (x.length < sr * 0.2 || pk < 0.003) return say('Nothing was heard in that clip. Check the microphone and try again.', true);
+  if (x.length < sr * 0.2 || pk < 0.003) return say(t('Nothing was heard in that clip. Check the microphone and try again.'), true);
   for (let i = 0; i < x.length; i++) x[i] *= 0.7 / pk;
   input = { x, sr, id: ++clips }; take = name; $('trade').hidden = false; draw($('w-in'), input); convert();
 }
@@ -133,11 +133,11 @@ function load(x, sr, name) {
 const lang = () => document.querySelector('[name=lang]:checked').value;
 function speakWords() {
   const text = $('words').value.trim(); if (!text || busy || tape) return;
-  if (deleted && !confirm(`You deleted the AI. Download the speaking part again (${MB(sizeOf(SPEECH))})?`)) return say('Nothing was downloaded.');
-  stopPlay(); dismiss(); worker?.terminate(); $('bar').style.width = 0; const w = worker = new Worker(new URL('./studio-worker.js', import.meta.url), { type: 'module' }); $('say').disabled = true; say('He is reading your words…');
-  const end = () => { w.terminate(); if (worker === w) worker = null; canSay(); }, fail = () => { end(); say('Those words could not be spoken here. Check your connection and try again.', true); }; w.onerror = fail;
+  if (deleted && !confirm(t('You deleted the AI. Download the speaking part again ({n})?', { n: MB(sizeOf(SPEECH)) }))) return say(t('Nothing was downloaded.'));
+  stopPlay(); dismiss(); worker?.terminate(); $('bar').style.width = 0; const w = worker = new Worker(new URL('./studio-worker.js', import.meta.url), { type: 'module' }); $('say').disabled = true; say(t('He is reading your words…'));
+  const end = () => { w.terminate(); if (worker === w) worker = null; canSay(); }, fail = () => { end(); say(t('Those words could not be spoken here. Check your connection and try again.'), true); }; w.onerror = fail;
   w.onmessage = ({ data: d }) => {
-    if (d.failed) return fail(); if (d.stage === 'fetch') return say(`Fetching the speaking part, only this once: ${Math.round(d.progress * d.mb)} of ${d.mb} MB`); if (d.stage) return say(`Reading your words: ${Math.round(d.progress * 100)}%`);
+    if (d.failed) return fail(); if (d.stage === 'fetch') return say(t('Fetching the speaking part, only this once: {a} of {b}', { a: Math.round(d.progress * d.mb), b: MB(d.mb * 1e6) })); if (d.stage) return say(t('Reading your words: {n}%', { n: Math.round(d.progress * 100) }));
     end(); deleted = false; showStored(); load(d.audio.subarray(0, MAX * d.sr), d.sr, 'villager-says');
   };
   w.postMessage({ text, lang: lang() });
@@ -145,19 +145,20 @@ function speakWords() {
 const canSay = () => { $('say').disabled = !/[\p{L}\p{N}]/u.test($('words').value); };
 $('words').oninput = canSay; $('say').onclick = speakWords;
 $('words').onkeydown = (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !$('say').disabled) { e.preventDefault(); speakWords(); } };
-const langHint = () => { $('words').lang = lang(); $('words').placeholder = lang() === 'fr' ? 'Ou écris ce qu’il doit dire' : 'Or type what he should say'; };
-for (const r of document.querySelectorAll('[name=lang]')) r.onchange = () => { keep('hrmm-lang', r.value); langHint(); if (brain()) convert(); };
+// Your language is also the page's language.
+const langHint = () => { speak(lang()); $('words').lang = lang(); for (const id of ['hum', 'pitch', 'rasp', 'drawl', 'act']) paint(id); showStored(); };
+for (const r of document.querySelectorAll('[name=lang]')) r.onchange = () => { keep('hrmm-lang', r.value); if (!tape) say(''); langHint(); if (brain()) convert(); };
 async function convert() {
   if (!input) return;
-  if (deleted && brain() && !confirm(`You deleted the AI. Download it again (${MB(TOTAL)})?`)) return say('Nothing was downloaded. Choose "Clearer words" to convert without the AI.');
+  if (deleted && brain() && !confirm(t('You deleted the AI. Download it again ({n})?', { n: MB(TOTAL) }))) return say(t('Nothing was downloaded. Choose "Clearer words" to convert without the AI.'));
   if (brain()) deleted = false; if (!model) { const mine = input; await loading; if (input !== mine) return; } stopPlay(); if (worker) { worker.terminate(); worker = null; } output = null; $('play-out').disabled = true; $('save').disabled = $('share').disabled = true; draw($('w-out'), null);
-  const w = worker = hire(); say('He is thinking it over…');
-  const fail = () => { w.terminate(); worker = null; say('The villager could not finish that clip. Try a shorter one.', true); $('bar').style.width = 0; };
+  const w = worker = hire(); say(t('He is thinking it over…'));
+  const fail = () => { w.terminate(); worker = null; say(t('The villager could not finish that clip. Try a shorter one.'), true); $('bar').style.width = 0; };
   worker.onerror = fail;
   worker.onmessage = ({ data: d }) => {
-    if (d.stage === 'fetch') say(`Fetching the full villager voice, only this once: ${Math.round(d.progress * d.mb)} of ${d.mb} MB`); else if (d.stage) say(d.progress < 0.35 ? 'He is listening to your words…' : d.progress < 0.95 ? 'He is saying it his way…' : 'Polishing…');
+    if (d.stage === 'fetch') say(t('Fetching the full villager voice, only this once: {a} of {b}', { a: Math.round(d.progress * d.mb), b: MB(d.mb * 1e6) })); else if (d.stage) say(t(d.progress < 0.35 ? 'He is listening to your words…' : d.progress < 0.95 ? 'He is saying it his way…' : 'Polishing…'));
     if (d.progress != null) { $('bar').style.width = `${d.progress * 100}%`; return; }
-    output = { x: d.audio, sr: input.sr, track: d.track }; draw($('w-out'), output); showStored(); $('play-out').disabled = false; $('save').disabled = $('share').disabled = false; $('bar').style.width = 0; say(d.basic ? 'Ready, but the full voice could not load here, so this is the simpler one.' : `Ready: ${(d.audio.length / input.sr).toFixed(1)} s of villager.`); scene?.cheer(); worker = null; if (d.basic) w.terminate(); else rest(w);
+    output = { x: d.audio, sr: input.sr, track: d.track }; draw($('w-out'), output); showStored(); $('play-out').disabled = false; $('save').disabled = $('share').disabled = false; $('bar').style.width = 0; say(d.basic ? t('Ready, but the full voice could not load here, so this is the simpler one.') : t('Ready: {n} s of villager.', { n: num(d.audio.length / input.sr, 1) })); scene?.cheer(); worker = null; if (d.basic) w.terminate(); else rest(w);
   };
   worker.postMessage({ clip: input.id, audio: input.x, sr: input.sr, opts: { ...voice(), drawl: +$('drawl').value, act: +$('act').value, lang: lang(), chatter: $('chatter').checked }, model: brain() });
 }
@@ -189,9 +190,9 @@ function play(clip, btn, canvas, from = 0) {
   const ctx = new AudioContext(), buf = ctx.createBuffer(1, clip.x.length, clip.sr), src = ctx.createBufferSource(); buf.copyToChannel(clip.x, 0);
   src.buffer = buf; src.connect(ctx.destination); src.onended = stopPlay; const p = player = { ctx, src, btn, canvas, clip }; btn.classList.add('on'); src.start(0, from * buf.duration); const t0 = ctx.currentTime - from * buf.duration;
   (function tick() {
-    if (player !== p) return; const t = ctx.currentTime - t0, k = clip.track;
-    if (k) { const i = Math.min(k.f0.length - 1, Math.floor(t / k.step)); face = { level: k.level[i], mouth: k.mouth[i], f0: k.f0[i] }; }
-    draw(canvas, clip, t / buf.duration); requestAnimationFrame(tick);
+    if (player !== p) return; const at = ctx.currentTime - t0, k = clip.track;
+    if (k) { const i = Math.min(k.f0.length - 1, Math.floor(at / k.step)); face = { level: k.level[i], mouth: k.mouth[i], f0: k.f0[i] }; }
+    draw(canvas, clip, at / buf.duration); requestAnimationFrame(tick);
   })();
 }
 for (const [k, get] of [['in', () => input], ['out', () => output]]) {
@@ -201,7 +202,7 @@ for (const [k, get] of [['in', () => input], ['out', () => output]]) {
 }
 const wav = () => new File([encodeWav(output.x, output.sr)], `${take}.wav`, { type: 'audio/wav' });
 $('share').hidden = !navigator.canShare?.({ files: [new File([''], 'villager.wav', { type: 'audio/wav' })] });
-$('share').onclick = () => navigator.share({ files: [wav()] }).catch((e) => { if (e.name !== 'AbortError') say('Sharing did not work here. Use Download WAV instead.', true); });
+$('share').onclick = () => navigator.share({ files: [wav()] }).catch((e) => { if (e.name !== 'AbortError') say(t('Sharing did not work here. Use Download WAV instead.'), true); });
 $('save').onclick = () => {
   const a = document.createElement('a'); a.href = URL.createObjectURL(wav()); a.download = `${take}.wav`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4);
 };
@@ -210,25 +211,25 @@ $('save').onclick = () => {
 const TEXT = {
   act: (v) => (v < 0.15 ? 'calm' : v < 0.75 ? 'a little' : v < 1.25 ? 'like the news' : 'over the top'),
   hum: (v) => (v < 0.25 ? 'clear words' : v < 0.5 ? 'mumbled words' : v < 0.7 ? 'mostly hrmm' : 'only hrmm'),
-  pitch: (v) => (v ? `${v > 0 ? '+' : ''}${v}` : 'normal'), rasp: (v) => (v < 0.4 ? 'smooth' : v < 1.4 ? 'normal' : 'gravelly'), drawl: (v) => (v < 1.03 ? 'your timing' : `${Math.round(v * 100 - 100)}% slower`),
+  pitch: (v) => (v ? `${v > 0 ? '+' : ''}${v}` : 'normal'), rasp: (v) => (v < 0.4 ? 'smooth' : v < 1.4 ? 'normal' : 'gravelly'), drawl: (v) => (v < 1.03 ? 'your timing' : t('{n}% slower', { n: Math.round(v * 100 - 100) })),
 };
-function paint(id) { const e = $(id); e.style.setProperty('--v', `${(e.value - e.min) / (e.max - e.min) * 100}%`); const t = TEXT[id](+e.value); e.previousElementSibling.querySelector('output').textContent = t; e.setAttribute('aria-valuetext', t); }
+function paint(id) { const e = $(id); e.style.setProperty('--v', `${(e.value - e.min) / (e.max - e.min) * 100}%`); const now = t(TEXT[id](+e.value)); e.previousElementSibling.querySelector('output').textContent = now; e.setAttribute('aria-valuetext', now); }
 const send = () => live?.node.port.postMessage(voice());
 for (const id of ['hum', 'pitch', 'rasp', 'drawl', 'act']) { $(id).oninput = () => { paint(id); send(); }; $(id).onchange = convert; }
 $('chatter').onchange = convert;
 
 // --- the downloaded AI --------------------------------------------------------
 async function showStored() {
-  const n = await stored().catch(() => 0); $('ai-size').textContent = n ? `On this device: ${MB(n)}` : 'On this device: 0 MB'; $('ai-delete').disabled = !n; return n;
+  const n = await stored().catch(() => 0); $('ai-size').textContent = t('On this device: {n}', { n: MB(n) }); $('ai-delete').disabled = !n; return n;
 }
 $('ai-delete').onclick = async () => {
-  if (!confirm(`Delete the AI from this device? Using it in Studio again will download ${MB(TOTAL)}, plus ${MB(sizeOf(SPEECH) - sizeOf(['engine']))} if you type words.`)) return;
+  if (!confirm(t('Delete the AI from this device? Using it in Studio again will download {a}, plus {b} if you type words.', { a: MB(TOTAL), b: MB(sizeOf(SPEECH) - sizeOf(['engine'])) }))) return;
   const working = !!worker; dismiss(); worker?.terminate(); worker = null; $('bar').style.width = 0; $('ai-delete').disabled = true;
   const left = await remove().catch(() => -1); await showStored(); deleted = left === 0; $('ai-check').hidden = false; $('ai-check').open = true;
-  $('ai-result').textContent = left === 0 ? 'Deleted. The page looked again and found none of it left.' : 'Some of it could not be deleted. Close other tabs of this site and try again.'; $('ai-result').classList.toggle('bad', left !== 0);
-  if (working) say('Stopped, because the AI was deleted.');
+  put($('ai-result'), left === 0 ? 'Deleted. The page looked again and found none of it left.' : 'Some of it could not be deleted. Close other tabs of this site and try again.'); $('ai-result').classList.toggle('bad', left !== 0);
+  if (working) say(t('Stopped, because the AI was deleted.'));
 };
-$('ai-site').textContent = location.hostname; forgetOld().catch(() => {}); showStored();
+$('ai-site').textContent = location.hostname; forgetOld().catch(() => {});
 
 function keep(k, v) { try { return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v); } catch { return null; } }
 for (const k in VOICE) { $(k).value = VOICE[k]; paint(k); } paint('drawl'); paint('act');
@@ -238,10 +239,10 @@ if (keep('hrmm-brain') === 'clear') document.querySelector('[value=clear]').chec
 if (keep('hrmm-lang') === 'fr') document.querySelector('[value=fr]').checked = true;
 earHint(); brainHint(); langHint(); canSay();
 
-const tabs = ['live', 'studio'];
-function show(t) {
-  stopLive(); stopRec(); stopPlay(); if (!busy) say(''); scene?.dusk(t === 'studio'); $('extra').hidden = t !== 'studio';
-  for (const k of tabs) { const on = k === t; $(k).hidden = !on; $(`tab-${k}`).setAttribute('aria-selected', on); $(`tab-${k}`).tabIndex = on ? 0 : -1; }
+const tabs = ['studio', 'live'];
+function show(to) {
+  stopLive(); stopRec(); stopPlay(); if (!busy) say(''); scene?.dusk(to === 'studio'); $('extra').hidden = to !== 'studio';
+  for (const k of tabs) { const on = k === to; $(k).hidden = !on; $(`tab-${k}`).setAttribute('aria-selected', on); $(`tab-${k}`).tabIndex = on ? 0 : -1; }
 }
 for (const k of tabs) {
   $(`tab-${k}`).onclick = () => { if ($(k).hidden) show(k); };
