@@ -6,7 +6,7 @@ import { Ears, VillagerNet, Downsampler, RATE, STEP } from './net.js';
 
 const T = 500, SAMPLES = 80080, EDGE = 30, DIM = 768, OUT = 40000, HOP = OUT / 100;
 // Average loudness of a real villager in third-octave bands from 100 Hz, in dB.
-const TONE = [-18.2, -7.8, 0.1, 3.8, 8.4, 10.0, 6.7, 1.9, 1.4, -3.4, -5.1, -3.1, -2.5, -8.9, -9.2, -13.9, -22.3, -25.7, -24.7];
+const TONE = [-14.5, -6.3, 3.4, 6.8, 9.7, 9.3, 4.4, 3.5, 1.2, -5.4, -4.8, -4.9, -3.7, -9.1, -10.3, -14.5, -23.4, -24.7, -24.4];
 const DEFAULTS = { pitch: 0, rasp: 1, drawl: 1, hum: 0, act: 1 };
 const st = (f) => 12 * Math.log2(Math.max(f, 1) / 100);
 
@@ -19,7 +19,7 @@ const pick = (a, q) => { const s = Float64Array.from(a).sort(); return s[Math.mi
 // Your melody -> his performance. High and wide everywhere, and then every word is acted for what it is:
 // a long "ohhh" swells, wavers and is held longer, a short punchy "donk" starts high and drops, a question keeps rising.
 // Returns his pitch, how much longer to hold each moment, and how much louder to say it (dB).
-export function perform(f0, loud, { base = 308, spread = 4, stress = 2, droop = 4, scoop = 3, act = 1 } = {}) {
+export function perform(f0, loud, { base = 265, spread = 4, stress = 2, droop = 4, scoop = 3, act = 1 } = {}) {
   const n = f0.length, raw = Uint8Array.from(f0, (f) => (f > 0 ? 1 : 0)), v = raw.map((_, i) => median(raw, i, 2)), hz = new Float64Array(n), hold = new Float64Array(n).fill(1), push = new Float64Array(n), known = []; for (let i = 0; i < n; i++) if (raw[i]) known.push(i);
   if (known.length < 5) return { hz, hold, push };
   let l = new Float64Array(n); for (let i = 0, k = 0; i < n; i++) { while (k < known.length - 1 && known[k + 1] <= i) k++; const a = known[k], b = known[Math.min(k + 1, known.length - 1)], u = b > a ? clamp((i - a) / (b - a), 0, 1) : 0; l[i] = st(f0[a]) * (1 - u) + st(f0[b]) * u; }
@@ -50,7 +50,7 @@ export function perform(f0, loud, { base = 308, spread = 4, stress = 2, droop = 
   }
   // The more you act yourself, the less is added: the whole swing stays what was measured on a real newsreader (about 4.6 semitones).
   let avg = 0, wide = 0; for (const i of on) avg += o[i] / on.length; for (const i of on) wide += (o[i] - avg) ** 2 / on.length; const fit = Math.min(1, (3.6 + 0.8 * act) / Math.sqrt(wide || 1)); for (const i of on) o[i] = avg + (o[i] - avg) * fit;
-  const mid = pick(on.map((i) => o[i]), 0.5), W = 11 + 3 * act; for (const i of on) hz[i] = clamp(base * 2 ** (W * Math.tanh((o[i] - mid) / W) / 12), 105, 700);
+  const mid = pick(on.map((i) => o[i]), 0.5), W = 11 + 3 * act; for (const i of on) { const w = o[i] > mid ? 9 + act : W; hz[i] = clamp(base * 2 ** (w * Math.tanh((o[i] - mid) / w) / 12), 95, 700); } // he dips deep but never squeaks: his real shouts stop near 430 Hz
   return { hz, hold: blur(hold, 3), push: blur(push, 2) };
 }
 export const sing = (f0, loud, q) => perform(f0, loud, q).hz;
