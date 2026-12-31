@@ -1,4 +1,5 @@
-import { renderStudio, grunting } from './engine.js';
+import { renderStudio } from './engine.js';
+import { gruntOver } from './grunts.js';
 import { renderAi } from './ai.js';
 import { renderHd, readMemory, understand } from './hd.js';
 import { Mouth, build, readWeights } from './mouth.js';
@@ -57,8 +58,9 @@ async function say({ text, lang }) {
 onmessage = async ({ data }) => {
   if (data.text) { try { await say(data); } catch (e) { console.warn('Could not say it.', e); postMessage({ failed: true }); } return; }
   if (data.warm) { prepare().catch(() => {}); return; } // the real try reports what went wrong
-  const { audio, sr, opts, model } = data, tell = (p) => postMessage({ progress: p }); let r, basic = false;
-  if (model && grunting(opts.hum) < 0.2) { try { r = await full(data); } catch (e) { console.warn('Full voice failed, using the small one.', e); basic = true; } }
+  const { audio, sr, model, grunts } = data, { hum, pitch, chatter } = data.opts, opts = data.opts = grunts ? { ...data.opts, hum: Math.min(0.1, hum), chatter: false } : data.opts, tell = (p) => postMessage({ progress: p }); let r, basic = false;
+  if (model) { try { r = await full(data); } catch (e) { console.warn('Full voice failed, using the small one.', e); basic = true; } }
   r ??= model ? renderAi(audio, sr, model, opts, tell) : renderStudio(audio, sr, opts, tell);
+  r.audio = gruntOver(r.audio, sr, grunts, { hum, pitch, pauses: chatter }, r.track);
   postMessage({ done: true, basic, audio: r.audio, track: r.track }, [r.audio.buffer]);
 };

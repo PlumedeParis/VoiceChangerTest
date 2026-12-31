@@ -1,10 +1,12 @@
+import { readGrunts } from './grunts.js';
 import { encodeWav } from './engine.js';
 import { readModel } from './net.js';
 import { t, num, MB, put, speak } from './words.js';
 import { stored, remove, forgetOld, sizeOf, SPEECH, TOTAL } from './voice-store.js';
 // The villager network. If it cannot be loaded, the page still works with the older voice engine.
-let model = null;
+let model = null, grunts = null;
 const loading = fetch(new URL('../model/villager.bin', import.meta.url)).then(async (r) => { if (!r.ok) throw new Error(r.status); model = readModel(await r.arrayBuffer()); }).catch((e) => console.warn('Villager network not loaded, using the basic voice.', e));
+const loadingGrunts = fetch(new URL('../model/grunts.bin', import.meta.url)).then(async (r) => { if (!r.ok) throw new Error(r.status); grunts = readGrunts(await r.arrayBuffer()); }).catch((e) => console.warn('Grunts not loaded, using synthetic ones.', e));
 if ('serviceWorker' in navigator && !self.crossOriginIsolated) navigator.serviceWorker.register('./sw.js').then(() => navigator.serviceWorker.ready).then(() => { // once, before anything is started
   if (!live && !busy && !tape && !input && !sessionStorage.getItem('cores')) { sessionStorage.setItem('cores', '1'); location.reload(); }
 }).catch(() => {});
@@ -52,7 +54,7 @@ $('sinkrow').hidden = !canSink;
 const REST = { level: 0, mouth: 0, f0: 103 };
 let ready = '';
 const brain = () => (document.querySelector('[name=brain]:checked').value === 'ai' ? model : null);
-const brainHint = () => { put($('brainhint'), document.querySelector('[name=brain]:checked').value === 'ai' ? 'Sounds most like a villager. Studio takes its time for the best voice.' : 'Every word comes through, but he sounds more like you.'); $('chatter').parentElement.hidden = document.querySelector('[name=brain]:checked').value === 'ai'; $('acting').hidden = !$('chatter').parentElement.hidden; };
+const brainHint = () => { put($('brainhint'), document.querySelector('[name=brain]:checked').value === 'ai' ? 'Sounds most like a villager. Studio takes its time for the best voice.' : 'Every word comes through, but he sounds more like you.'); $('acting').hidden = document.querySelector('[name=brain]:checked').value !== 'ai'; };
 const onSpeakers = () => document.querySelector('[name=ears]:checked').value === 'speakers';
 const earHint = () => { put($('earhint'), onSpeakers() ? 'He says hello first, to learn how your room echoes. Stay quiet for two seconds.' : 'Clearest sound and no waiting.'); };
 let live = null, busy = false, face = REST;
@@ -60,8 +62,8 @@ const voice = () => ({ hum: +$('hum').value, pitch: +$('pitch').value, rasp: +$(
 async function startLive() {
   if (busy || live) return; busy = true; $('go').disabled = true; say(t('Waking the villager…'));
   try {
-    const m = await openMic(); await loading;
-    m.node = new AudioWorkletNode(m.ctx, 'villager', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], processorOptions: { model: brain() } });
+    const m = await openMic(); await loading; await loadingGrunts;
+    m.node = new AudioWorkletNode(m.ctx, 'villager', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], processorOptions: { model: brain(), grunts } });
     m.node.port.postMessage(voice()); m.node.port.postMessage({ start: true, speakers: onSpeakers() });
     let hi = onSpeakers(), late = 0; m.node.port.onmessage = (e) => { if (live !== m) return; face = e.data;
       if (!late) { late = e.data.late; const ms = Math.round(((m.ctx.baseLatency || 0) + (m.ctx.outputLatency || 0) + late / m.ctx.sampleRate) * 1000); ready = t('Live. About {n} ms behind you.', { n: ms }); if (!hi) say(ready); } if (hi && !e.data.greeting) { hi = false; say(ready); } };
@@ -73,7 +75,22 @@ async function startLive() {
   } catch (e) { say(why(e), true); }
   busy = false; $('go').disabled = false;
 }
-function stopLive() { if (!live) return; live.close(); live = null; face = REST; put($('go'), 'Start talking'); $('go').classList.remove('on'); say(''); }
+// Calls: his voice goes into a virtual cable, which other programs see as a microphone.
+const CABLE = /cable (?:in|out)put|cable-[a-d]|vb-audio|blackhole|voicemeeter/i, apple = /Mac/.test(navigator.platform), phone = /Android|iPhone|iPad/i.test(navigator.userAgent) || (apple && navigator.maxTouchPoints > 1);
+$('calls-pc').hidden = phone || !canSink; $('calls-phone').hidden = !$('calls-pc').hidden;
+if (apple) { $('cable-link').textContent = 'BlackHole 2ch'; $('cable-link').href = 'https://existential.audio/blackhole/'; $('cable-mic').textContent = 'BlackHole 2ch'; }
+$('call').onclick = async () => {
+  if (busy) return; stopLive(); const note = (en, bad, vars) => { put($('call-note'), en, vars); $('call-note').classList.toggle('bad', !!bad); };
+  try { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach((k) => k.stop()); } catch (e) { return say(why(e), true); } // device names stay hidden until the microphone is allowed
+  await listDevices(); const all = await navigator.mediaDevices.enumerateDevices(), cable = [...$('sink').options].find((o) => o.value && CABLE.test(o.text));
+  if (!cable) return note('No cable found yet. Install it with step 1, restart the browser, then press again.', true);
+  $('sink').value = cable.value; const usual = all.find((d) => d.kind === 'audioinput' && d.deviceId === 'default') ?? all.find((d) => d.kind === 'audioinput');
+  // installing a cable often makes it the default microphone: then pick a real one
+  if (CABLE.test($('mic').selectedOptions[0]?.text) || (!$('mic').value && CABLE.test(usual?.label ?? ''))) { const real = [...$('mic').options].find((o) => o.value && !CABLE.test(o.text)); if (!real) return note('Only the cable was found as a microphone. Plug in a real microphone and press again.', true); $('mic').value = real.value; }
+  document.querySelector('[value=headphones]').checked = true; earHint(); await startLive(); if (!live) return note('Could not start. See the message below.', true);
+  note('Connected. You will not hear him here, only the people in your call will.');
+};
+function stopLive() { if (!live) return; $('call-note').textContent = ''; live.close(); live = null; face = REST; put($('go'), 'Start talking'); $('go').classList.remove('on'); say(''); }
 $('go').onclick = () => (live ? stopLive() : startLive());
 const restart = () => { if (live) { stopLive(); startLive(); } };
 $('mic').onchange = restart;
@@ -151,7 +168,7 @@ for (const r of document.querySelectorAll('[name=lang]')) r.onchange = () => { k
 async function convert() {
   if (!input) return;
   if (deleted && brain() && !confirm(t('You deleted the AI. Download it again ({n})?', { n: MB(TOTAL) }))) return say(t('Nothing was downloaded. Choose "Clearer words" to convert without the AI.'));
-  if (brain()) deleted = false; if (!model) { const mine = input; await loading; if (input !== mine) return; } stopPlay(); if (worker) { worker.terminate(); worker = null; } output = null; $('play-out').disabled = true; $('save').disabled = $('share').disabled = true; draw($('w-out'), null);
+  if (brain()) deleted = false; if (!model || !grunts) { const mine = input; await loading; await loadingGrunts; if (input !== mine) return; } stopPlay(); if (worker) { worker.terminate(); worker = null; } output = null; $('play-out').disabled = true; $('save').disabled = $('share').disabled = true; draw($('w-out'), null);
   const w = worker = hire(); say(t('He is thinking it over…'));
   const fail = () => { w.terminate(); worker = null; say(t('The villager could not finish that clip. Try a shorter one.'), true); $('bar').style.width = 0; };
   worker.onerror = fail;
@@ -160,7 +177,7 @@ async function convert() {
     if (d.progress != null) { $('bar').style.width = `${d.progress * 100}%`; return; }
     output = { x: d.audio, sr: input.sr, track: d.track }; draw($('w-out'), output); showStored(); $('play-out').disabled = false; $('save').disabled = $('share').disabled = false; $('bar').style.width = 0; say(d.basic ? t('Ready, but the full voice could not load here, so this is the simpler one.') : t('Ready: {n} s of villager.', { n: num(d.audio.length / input.sr, 1) })); scene?.cheer(); worker = null; if (d.basic) w.terminate(); else rest(w);
   };
-  worker.postMessage({ clip: input.id, audio: input.x, sr: input.sr, opts: { ...voice(), drawl: +$('drawl').value, act: +$('act').value, lang: lang(), chatter: $('chatter').checked }, model: brain() });
+  worker.postMessage({ clip: input.id, audio: input.x, sr: input.sr, opts: { ...voice(), drawl: +$('drawl').value, act: +$('act').value, lang: lang(), chatter: $('chatter').checked }, model: brain(), grunts });
 }
 // Your clip shows loudness; the villager's shows his tune, block by block.
 function draw(c, clip, head = 0) {

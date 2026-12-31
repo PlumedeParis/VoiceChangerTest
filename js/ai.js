@@ -50,7 +50,7 @@ export class AiEngine extends LiveEngine {
       const duck = clamp(this.loud - 14 - (this.echo.loop - 18), -16, 0); this.duck += (duck - this.duck) * 0.02;
       if (this.mute > 0.02) { const g = 1 - this.mute; input = this.hush; for (let j = 0; j < HOP; j++) input[j] = block[j] * g; }
     }
-    this.down.push(input, (s) => { x[this.n++ & 4095] = s; });
+    this.listen(input); this.down.push(input, (s) => { x[this.n++ & 4095] = s; });
     if (input === this.hush) this.hush.fill(0);
     while (this.n >= this.i * STEP + WIN / 2) { const a = this.i * STEP - WIN / 2; for (let j = 0; j < WIN; j++) look[j] = a + j < 0 ? 0 : x[(a + j) & 4095]; this.think(this.ears.hear(look)); this.i++; }
   }

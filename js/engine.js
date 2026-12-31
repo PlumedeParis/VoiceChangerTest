@@ -231,7 +231,7 @@ export const DEFAULTS = { hum: 0.1, pitch: 0, rasp: 1, gain: 1 };
 
 // --- Live ------------------------------------------------------------------
 export const HOP = 256;
-const RING = 1 << 14, LEAD = 720; // slices reach at most LEAD samples back from their centre
+const SILENT = new Float64Array(HOP), RING = 1 << 14, LEAD = 720; // slices reach at most LEAD samples back from their centre
 export class LiveEngine {
   constructor(sr, profile = PROFILE) {
     this.sr = sr; this.p = profile; this.params = { ...DEFAULTS };
@@ -246,12 +246,19 @@ export class LiveEngine {
   start(cancelEcho) { if (cancelEcho) { this.echo = new EchoCanceller(); this.greet = 0; } }
   // Greeting: two hums with a breathy hiss underneath, which shows the canceller every frequency.
   hello() {
+    if (this.grunts) { // real ones, and silence from the synthesiser
+      const G = this.grunts, t = this.greet, dt = HOP / this.sr, at = [0, 0.62], q = this.params.pitch; at.forEach((a, i) => { if (t <= a && t + dt > a) G.start(1.2, q, i ? 0 : 7); });
+      this.greet += dt; this.level = this.mouth = G.level; this.f0 = G.f0 || 180; this.out = { f0: 100, env: this.env, gain: -100, voiced: 0, rasp: 0 }; if (t > 1.65) { this.greet = -1; this.first = true; } return;
+    }
     const { p, params: q, mo } = this, dt = HOP / this.sr, seq = [p.gestures[0], p.gestures[1]]; let t = this.greet; this.greet += dt;
     for (const g of seq) { if (t < g.dur) { const u = t / g.dur, m = gestureAt(g.pts, u, 2); for (let k = 0; k < K; k++) mo.tmp[k] = mo.villager(k, m); resize(mo.tmp, q.pitch, this.env);
       this.f0 = p.basePitch * 2 ** ((q.pitch + gestureAt(g.pts, u)) / 12); this.level = 0.7; this.mouth = m; return this.out = { f0: this.f0, env: this.env, gain: -17 + gestureAt(g.pts, u, 3) * 0.6, voiced: 0.85, rasp: p.growl * q.rasp }; } t -= g.dur + 0.06; }
     this.level = 0; this.out = { f0: 100, env: this.env, gain: -100, voiced: 0, rasp: 0 };
     if (t > 0.45) { this.greet = -1; this.first = true; }
   }
+  // Real grunts (js/grunts.js) replace the synthetic ones when they are there.
+  useGrunts(g) { this.grunts = g; }
+  listen(block) { if (this.grunts && this.greet < 0) { this.grunts.duck = 10 ** (this.duck / 20); this.grunts.hear(block, HOP, this.latency - HOP, this.hum ?? 0, this.params.pitch); } }
   breath() { const e = clamp(this.greet * 8, 0, 1) * clamp((1.75 - this.greet) * 5, 0, 1); return e ? e * 0.045 * this.syn.rnd() : 0; }
   frame() {
     if (this.greet >= 0) return this.hello();
@@ -261,7 +268,7 @@ export class LiveEngine {
     this.floor = clamp(lvl < this.floor ? lerp(this.floor, lvl, 0.2) : this.floor + (per < 0.6 ? 12 : 0.7) * dt, -85, -38);
     const echo = this.echo ? 10 * Math.log10(this.echo.echo + 1e-12) + 7 : -120;
     const active = lvl > this.floor + 8 && lvl > -62 && lvl > echo; this.hold = active ? 0.12 : this.hold - dt;
-    this.on = active && per > (this.on ? 0.5 : 0.65); const v = this.on ? 1 : 0;
+    this.listen(active ? this.block : SILENT); this.on = active && per > (this.on ? 0.5 : 0.65); const v = this.on ? 1 : 0;
     this.voiced += (v - this.voiced) * 0.6;
     if (v) this.period += (this.sr / f - this.period) * (Math.abs(Math.log2(this.period * f / this.sr)) > 0.3 ? 1 : 0.6);
     if (v && per > 0.8) mo.learn(this.raw, lvl, f, Math.max(dt / 4, 1 / (30 + mo.heard++)));
@@ -289,7 +296,7 @@ export class LiveEngine {
   process(inp, out) {
     const n = inp.length, { hist, syn, ring, block, played } = this; let i = 0;
     while (i < n) {
-      const m = Math.min(n - i, HOP - this.fill); syn.read(out, i, m);
+      const m = Math.min(n - i, HOP - this.fill); syn.read(out, i, m); this.grunts?.mix(out, i, m);
       for (let j = 0; j < m; j++) { block[this.fill + j] = inp[i + j] || 0; played[this.fill + j] = out[i + j] = limit((out[i + j] + (this.greet >= 0 ? this.breath() : 0)) * this.params.gain); }
       this.fill += m; i += m;
       if (this.fill === HOP) {

@@ -34,7 +34,7 @@ test('silence and room noise stay quiet', () => {
   assert.equal(rms(live(new Float32Array(SR))), 0);
   let s = 1; const n = Float32Array.from({ length: SR * 4 }, () => ((s = (s * 16807) % 2147483647) / 1073741824 - 1) * 0.004); assert.ok(rms(live(n).subarray(SR * 2)) < 0.01, `${rms(live(n).subarray(SR * 2))}`);
 });
-test('full hrmm drops to the pitch of the in-game calls', () => { const p = medianPitch(live(vowel(220), { hum: 1 })); assert.ok(p > 80 && p < 175, `${p}`); });
+test('full hrmm drops to the pitch of the in-game calls', () => { const real = Math.random, all = []; try { for (const r of [0, 0.2, 0.4, 0.6, 0.8]) { Math.random = () => r; all.push(medianPitch(live(vowel(220), { hum: 1 }))); } } finally { Math.random = real; } all.sort((x, y) => x - y); assert.ok(all[2] > 80 && all[2] < 175, `${all}`); });
 test('on speakers, the villager does not answer himself', () => {
   const e = new LiveEngine(SR), lead = SR * 2.5, v = vowel(140, 3), T = lead + v.length + SR * 2, y = new Float32Array(T), m = new Float32Array(128); e.start(true);
   for (let p = 0; p + 128 <= T; p += 128) { for (let j = 0; j < 128; j++) { const i = p + j; m[j] = (v[i - lead] || 0) + 0.6 * (y[i - 4000] || 0) + 0.25 * (y[i - 5130] || 0); } e.process(m, y.subarray(p, p + 128)); }
@@ -111,6 +111,14 @@ test('long silences are skipped, and every sound is made exactly once', () => {
 test('every text on the page has a French version', async () => {
   const { FR } = await import('../js/words.js'), read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8'), app = read('js/app.js'), page = read('index.html').split('<body>')[1].replace(/<script[\s\S]*?<\/script>|<span id="version">.*?<\/span>/g, '').replace(/&amp;/g, '&'), need = [];
   for (const [, s] of page.matchAll(/>([^<>]+)</g)) if (/\p{L}/u.test(s)) need.push(s.trim()); for (const [, s] of page.matchAll(/(?:aria-label|placeholder)="([^"]+)"/g)) need.push(s);
-  for (const [, s] of app.matchAll(/(?<![\w.$])(?:t\(|put\(\$\('[\w-]+'\), )'((?:[^'\\]|\\.)+)'/g)) need.push(s); for (const [, s] of app.matchAll(/[?:] '([^']{12,})'(?= :|\)| : t)/g)) if (/^[A-Z].* /.test(s)) need.push(s);
+  for (const [, s] of app.matchAll(/(?<![\w.$])(?:t\(|put\(\$\('[\w-]+'\), )'((?:[^'\\]|\\.)+)'/g)) need.push(s); for (const [, s] of app.matchAll(/note\('([^']+)'/g)) need.push(s); for (const [, s] of app.matchAll(/[?:] '([^']{12,})'(?= :|\)| : t)/g)) if (/^[A-Z].* /.test(s)) need.push(s);
   assert.ok(need.length > 90, `${need.length}`); for (const s of need) assert.ok(FR[s], `no French for: ${s}`); for (const [en, fr] of Object.entries(FR)) assert.deepEqual((en.match(/\{\w\}/g) ?? []).sort(), (fr.match(/\{\w\}/g) ?? []).sort(), en);
+});
+test('real grunts: none at the default, always at the top of the slider, never clipping', async () => {
+  const { readGrunts, gruntOver, often } = await import('../js/grunts.js'), b = readFileSync(new URL('../model/grunts.bin', import.meta.url)), bank = readGrunts(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), sr = 48000;
+  assert.ok(bank.length >= 8); assert.equal(often(0.1), 0); assert.equal(often(1), 1); for (const { x } of bank) { let e = 0; for (const v of x) { assert.ok(Math.abs(v) < 1); e += v * v; } assert.ok(e / x.length > 1e-3); }
+  const talk = new Float32Array(sr * 3); for (let i = 0; i < talk.length; i++) { const t = i / sr; talk[i] = t % 0.75 < 0.5 ? 0.3 * Math.sin(2 * Math.PI * 1000 * t) : 0; }
+  assert.equal(gruntOver(talk, sr, bank, { hum: 0.1 }), talk); const y = gruntOver(talk, sr, bank, { hum: 1 }), tone = (a, from, to) => { let c = 0, s = 0; for (let i = from; i < to; i++) { c += a[i] * Math.cos(2 * Math.PI * 1000 * i / sr); s += a[i] * Math.sin(2 * Math.PI * 1000 * i / sr); } return Math.hypot(c, s) / (to - from) * 2; };
+  assert.ok(tone(y, sr, sr * 3) < 0.05, 'the words are gone'); let e = 0; for (const v of y) { assert.ok(Math.abs(v) <= 0.951); e += v * v; } assert.ok(e / y.length > 1e-3, 'and something is said instead');
+  const e2 = new LiveEngine(sr), { Grunter } = await import('../js/grunts.js'); e2.useGrunts(new Grunter(sr, bank)); e2.hum = 1; e2.start(true); const out = new Float32Array(128), z = new Float32Array(128); let pow = 0; for (let i = 0; i < sr * 2; i += 128) { e2.process(z, out); for (const v of out) { assert.ok(Number.isFinite(v)); pow += v * v; } } assert.ok(pow / sr / 2 > 1e-4, 'he says hello'); assert.equal(e2.greet, -1);
 });

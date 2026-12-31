@@ -7,10 +7,10 @@
 <title>Hrmm: villager voice changer</title>
 <meta name="description" content="Talk like a Minecraft villager, live or as a finished recording. Runs in your browser.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 10' shape-rendering='crispEdges'><path fill='%23bd8b72' d='M0 0h8v10H0z'/><path fill='%23412c23' d='M1 3h6v1H1z'/><path fill='%23fff' d='M1 4h1v1H1zM6 4h1v1H6z'/><path fill='%23127a2c' d='M2 4h1v1H2zM5 4h1v1H5z'/><path fill='%239c6a54' d='M3 5h2v4H3z'/></svg>">
-<link rel="stylesheet" href="style.css?v=0.13.0">
+<link rel="stylesheet" href="style.css?v=0.14.0">
 </head>
 <body>
-<span id="version">v0.13.0</span>
+<span id="version">v0.14.0</span>
 <div id="stage">
   <canvas id="world" role="img" aria-label="A villager in a blocky village, moving along with your voice"></canvas>
   <h1>Hrmm</h1>
@@ -31,11 +31,24 @@
     <button id="go" class="big">Start talking</button>
     <p class="hint" id="earhint"></p>
     <p class="hint" id="livelang"><b>English only for now.</b> <span lang="fr">En français, utilise Studio.</span></p>
+    <details id="calls">
+      <summary>Use him in calls and games</summary>
+      <div id="calls-pc">
+        <p class="hint">A free "virtual cable" carries his voice from this page to Discord, a game or any call app on your computer.</p>
+        <ol>
+          <li>Install the cable once, then restart the browser: <a id="cable-link" target="_blank" rel="noopener" href="https://vb-audio.com/Cable/">VB-CABLE</a></li>
+          <li>Press the button. This page finds the cable and starts talking into it.</li>
+          <li>In your call app, choose this microphone: <b id="cable-mic">CABLE Output</b>. Turn off its noise removal, which can eat his voice.</li>
+        </ol>
+        <button id="call">Connect to calls</button>
+        <p id="call-note" role="status"></p>
+      </div>
+      <p id="calls-phone" class="hint" hidden>Phones and this browser do not let a website be your microphone in a call. Two things that work: record in Studio and press Share to send him as a voice message, or open this page on a computer in Chrome or Edge.</p>
+    </details>
     <details>
       <summary>Microphone and output</summary>
       <label>Microphone <select id="mic"><option value="">Default</option></select></label>
       <label id="sinkrow">Play through <select id="sink"><option value="">Default</option></select></label>
-      <p class="hint">For Discord or a game: install a virtual audio cable, play through it here, then choose it as your microphone there.</p>
     </details>
   </section>
 
@@ -93,6 +106,6 @@
   </div>
   <footer>Your voice never leaves this browser. Fan project: not an official Minecraft product, not approved by or associated with Mojang or Microsoft.</footer>
 </main>
-<script type="module" src="js/app.js?v=0.13.0"></script>
+<script type="module" src="js/app.js?v=0.14.0"></script>
 </body>
 </html>

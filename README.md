@@ -51,6 +51,10 @@ Only numbers are stored. No recordings, game audio or game artwork are included.
 
 **Size.** The weights are rounded to coarse steps, one step size per row, and each rounding error is passed on to the weights not yet rounded, using what real speech does to that layer (the GPTQ method). That took the files from 154 to 110 MB with the same scores for words, likeness and clarity on our test clips.
 
+**Grunts** (`js/grunts.js`, `model/grunts.bin`, 0.14 MB). His wordless "huhhh"s were made once by the full Studio voice from computer-spoken hums, with melodies shaped like the villagers' calls. The Hrmm slider sets how many syllables become a grunt, in Instant and in Studio.
+
+**Calls.** In Instant, "Use him in calls and games" finds a virtual audio cable and plays into it, so other programs can use it as a microphone. This needs a computer with Chrome or Edge.
+
 **French.** The villager model only learned from English villagers. For French, Studio skips the English sound memory, stays closer to your own melody, acts more gently, and moves his mouth like yours (`shapeMouth` in `js/hd.js`). It needs no extra download.
 
 **Typed words** (`js/say.js`) are read by a small speech model (39 MB, fetched only when first used), and that clip then goes through the same steps as a recording. If you publish the result, say that the voice is computer-made; the model's licence asks for it.
