@@ -133,3 +133,13 @@ test('the goofy villager speaks lower than the newsreader and has his own noises
   const f0 = Float64Array.from({ length: 200 }, (_, i) => (i % 60 < 45 ? 150 + 30 * Math.sin(i / 9) : 0)), loud = f0.map((f) => (f ? -20 : -60)), mid = (o) => { const s = Array.from(sing(f0, loud, o)).filter((h) => h > 0).sort((a, c) => a - c); return s[s.length >> 1]; };
   assert.ok(Math.abs(mid({ base: 165, low: 75 }) - 165) < 15); assert.ok(mid({}) > 230);
 });
+test('the Hrmm slider only grunts in the pauses until its very end, and every word stays', async () => {
+  const { readGrunts, gruntOver } = await import('../js/grunts.js'), b = readFileSync(new URL('../model/grunts.bin', import.meta.url)), bank = readGrunts(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), sr = 48000, said = (t) => t % 1.5 < 0.7;
+  const x = Float32Array.from({ length: sr * 9 }, (_, i) => (said(i / sr) ? 0.3 * Math.sin(2 * Math.PI * 500 * i / sr) : 0)); let grunted = 0;
+  for (const hum of [0.3, 0.5, 0.85]) { const y = gruntOver(x, sr, bank, { hum }); let same = 0, all = 0; for (let i = 0; i < x.length; i++) { const t = i / sr; if (t % 1.5 > 0.12 && t % 1.5 < 0.68) { all++; same += Math.abs(y[i] - x[i]) < 0.02; } else if (!said(t)) grunted += y[i] ** 2; } assert.ok(same / all > 0.97, `${hum}: ${same / all}`); }
+  assert.ok(grunted / sr > 1e-3, 'and he does grunt');
+});
+test('the installer knows every piece, and all of it stays under 200 MB', async () => {
+  const { ALL, sizeOf, missing, NEEDS, SPEECH } = await import('../js/voice-store.js'); globalThis.self ??= globalThis; const need = await missing(); assert.equal(need.reduce((n, p) => n + p.size, 0), sizeOf(ALL)); assert.ok(sizeOf(ALL) < 2e8);
+  for (const n of [...Object.values(NEEDS).flat(), ...SPEECH]) assert.ok(need.some((p) => p.name === n), n);
+});

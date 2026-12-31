@@ -2,7 +2,7 @@ import { readGrunts } from './grunts.js';
 import { encodeWav } from './engine.js';
 import { readModel } from './net.js';
 import { t, num, MB, put, speak } from './words.js';
-import { stored, remove, forgetOld, sizeOf, SPEECH, NEEDS } from './voice-store.js';
+import { stored, missing, install, remove, forgetOld, sizeOf, SPEECH, NEEDS, ALL } from './voice-store.js';
 // The villager network. If it cannot be loaded, the page still works with the older voice engine.
 let model = null, grunts = null, singer = null;
 const loading = fetch(new URL('../model/villager.bin', import.meta.url)).then(async (r) => { if (!r.ok) throw new Error(r.status); model = readModel(await r.arrayBuffer()); }).catch((e) => console.warn('Villager network not loaded, using the basic voice.', e));
@@ -101,7 +101,6 @@ for (const r of document.querySelectorAll('[name=ears]')) r.onchange = () => { k
 $('sink').onchange = () => live?.ctx.setSinkId($('sink').value).catch(() => say(t('Could not use that output.'), true));
 
 // --- studio -----------------------------------------------------------------
-let deleted = false;
 let tape = null, input = null, output = null, worker = null, player = null, take = 'villager';
 // A worker that is done stays a while: it still has the models open and remembers the clip.
 let idle = null, idleFor = 0, clips = 0;
@@ -150,14 +149,13 @@ function load(x, sr, name) {
 }
 // Typed words: a plain voice says them first, and that clip goes through the same steps as a recording.
 const lang = () => document.querySelector('[name=lang]:checked').value;
-function speakWords() {
-  const text = $('words').value.trim(); if (!text || busy || tape) return;
-  if (deleted && !confirm(t('You deleted the AI. Download the speaking part again ({n})?', { n: MB(sizeOf(SPEECH)) }))) return say(t('Nothing was downloaded.'));
+async function speakWords() {
+  const text = $('words').value.trim(); if (!text || busy || tape || !await installed(SPEECH, speakWords)) return;
   stopPlay(); dismiss(); worker?.terminate(); $('bar').style.width = 0; const w = worker = new Worker(new URL('./studio-worker.js', import.meta.url), { type: 'module' }); $('say').disabled = true; say(t('He is reading your words…'));
   const end = () => { w.terminate(); if (worker === w) worker = null; canSay(); }, fail = () => { end(); say(t('Those words could not be spoken here. Check your connection and try again.'), true); }; w.onerror = fail;
   w.onmessage = ({ data: d }) => {
     if (d.failed) return fail(); if (d.stage === 'fetch') return say(t('Fetching the speaking part, only this once: {a} of {b}', { a: Math.round(d.progress * d.mb), b: MB(d.mb * 1e6) })); if (d.stage) return say(t('Reading your words: {n}%', { n: Math.round(d.progress * 100) }));
-    end(); deleted = false; showStored(); load(d.audio.subarray(0, MAX * d.sr), d.sr, 'villager-says');
+    end(); showStored(); load(d.audio.subarray(0, MAX * d.sr), d.sr, 'villager-says');
   };
   w.postMessage({ text, lang: lang() });
 }
@@ -165,19 +163,19 @@ const canSay = () => { $('say').disabled = !/[\p{L}\p{N}]/u.test($('words').valu
 $('words').oninput = canSay; $('say').onclick = speakWords;
 $('words').onkeydown = (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !$('say').disabled) { e.preventDefault(); speakWords(); } };
 // Your language is also the page's language.
-const langHint = () => { speak(lang()); $('words').lang = lang(); for (const id of ['hum', 'pitch', 'rasp', 'speed', 'act']) paint(id); showStored(); };
+const langHint = () => { speak(lang()); $('words').lang = lang(); for (const id of ['hum', 'pitch', 'rasp', 'speed', 'act']) paint(id); showStored(); checkSetup(); };
 for (const r of document.querySelectorAll('[name=lang]')) r.onchange = () => { keep('hrmm-lang', r.value); if (!tape) say(''); langHint(); if (brain()) convert(); };
-async function convert() {
+async function convert(again = false) {
   if (!input) return;
-  if (deleted && brain() && !confirm(t('You deleted the AI. Download it again ({n})?', { n: MB(sizeOf(NEEDS[who()])) }))) return say(t('Nothing was downloaded.'));
-  if (brain()) deleted = false; if (!model || !grunts) { const mine = input; await loading; await loadingGrunts; await loadingGoofy; if (input !== mine) return; } stopPlay(); if (worker) { worker.terminate(); worker = null; } output = null; $('play-out').disabled = true; $('save').disabled = $('share').disabled = true; draw($('w-out'), null);
+  const mine = input; if (!await installed(NEEDS[who()], convert) || input !== mine) return;
+  if (!model || !grunts) { await loading; await loadingGrunts; await loadingGoofy; if (input !== mine) return; if (!model) return say(t('A part of this page did not load. Check your connection and reload the page.'), true); } stopPlay(); if (worker) { worker.terminate(); worker = null; } output = null; $('play-out').disabled = true; $('save').disabled = $('share').disabled = true; draw($('w-out'), null);
   const w = worker = hire(); say(t('He is thinking it over…'));
-  const fail = () => { w.terminate(); worker = null; say(t('The villager could not finish that clip. Try a shorter one.'), true); $('bar').style.width = 0; };
+  const fail = () => { w.terminate(); if (worker === w) worker = null; $('bar').style.width = 0; if (again !== true) return convert(true); /* a fresh start frees memory */ say(t('This device ran out of room for the AI. Close other tabs and apps, or try a shorter clip.'), true); };
   worker.onerror = fail;
   worker.onmessage = ({ data: d }) => {
-    if (d.stage === 'fetch') say(t('Fetching the full villager voice, only this once: {a} of {b}', { a: Math.round(d.progress * d.mb), b: MB(d.mb * 1e6) })); else if (d.stage) say(t(d.progress < 0.35 ? 'He is listening to your words…' : d.progress < 0.95 ? 'He is saying it his way…' : 'Polishing…'));
+    if (d.failed) return fail(); if (d.stage === 'fetch') say(t('Fetching the full villager voice, only this once: {a} of {b}', { a: Math.round(d.progress * d.mb), b: MB(d.mb * 1e6) })); else if (d.stage) say(t(d.progress < 0.35 ? 'He is listening to your words…' : d.progress < 0.95 ? 'He is saying it his way…' : 'Polishing…'));
     if (d.progress != null) { $('bar').style.width = `${d.progress * 100}%`; return; }
-    output = { x: d.audio, sr: input.sr, track: d.track }; draw($('w-out'), output); showStored(); $('play-out').disabled = false; $('save').disabled = $('share').disabled = false; $('bar').style.width = 0; say(d.basic ? t('Ready, but the full voice could not load here, so this is the simpler one.') : t('Ready: {n} s of villager.', { n: num(d.audio.length / input.sr, 1) })); scene?.cheer(); worker = null; if (d.basic) w.terminate(); else rest(w);
+    output = { x: d.audio, sr: input.sr, track: d.track }; draw($('w-out'), output); showStored(); $('play-out').disabled = false; $('save').disabled = $('share').disabled = false; $('bar').style.width = 0; say(t('Ready: {n} s of villager.', { n: num(d.audio.length / input.sr, 1) })); scene?.cheer(); worker = null; rest(w);
   };
   worker.postMessage({ clip: input.id, audio: input.x, sr: input.sr, opts: { ...voice(), drawl: 1 / $('speed').value, act: +$('act').value, lang: lang(), who: who(), chatter: $('chatter').checked }, model: brain(), grunts: (who() === 'goofy' && goofyGrunts) || grunts });
 }
@@ -229,22 +227,43 @@ $('save').onclick = () => {
 // --- shared controls ----------------------------------------------------------
 const TEXT = {
   act: (v) => (v < 0.15 ? 'calm' : v < 0.75 ? 'a little' : v < 1.25 ? 'like the news' : 'over the top'),
-  hum: (v) => (v < 0.25 ? 'clear words' : v < 0.5 ? 'mumbled words' : v < 0.7 ? 'mostly hrmm' : 'only hrmm'),
+  hum: (v) => (v < 0.15 ? 'only words' : v < 0.5 ? 'some in pauses' : v < 0.9 ? 'in every pause' : 'no words, only hrmm'),
   pitch: (v) => (v ? `${v > 0 ? '+' : ''}${v}` : 'normal'), rasp: (v) => (v < 0.4 ? 'smooth' : v < 1.4 ? 'normal' : 'gravelly'), speed: (v) => (Math.abs(v - 1) < 0.02 ? 'like you' : t(v > 1 ? '{n}% faster' : '{n}% slower', { n: Math.round(Math.abs(v - 1) * 100) })),
 };
 function paint(id) { const e = $(id); e.style.setProperty('--v', `${(e.value - e.min) / (e.max - e.min) * 100}%`); const now = t(TEXT[id](+e.value)); e.previousElementSibling.querySelector('output').textContent = now; e.setAttribute('aria-valuetext', now); }
 const send = () => live?.node.port.postMessage(voice());
-for (const id of ['hum', 'pitch', 'rasp', 'speed', 'act']) { $(id).oninput = () => { paint(id); send(); }; $(id).onchange = convert; }
-$('chatter').onchange = convert;
+for (const id of ['hum', 'pitch', 'rasp', 'speed', 'act']) { $(id).oninput = () => { paint(id); send(); }; $(id).onchange = () => convert(); }
+$('chatter').onchange = () => convert();
 
 // --- the downloaded AI --------------------------------------------------------
+// One button fetches everything. The page looks for missing parts at every visit and offers to finish.
+let unfinished = false; // stopped halfway, often because the phone paused this tab
+document.addEventListener('visibilitychange', () => { if (!document.hidden && unfinished && !setting) $('setup-go').click(); });
+let setting = null, waiting = null; // the download that is running; what to do once it is done
+const canKeep = !!self.caches;
+async function installed(names, then) { // are these parts here? If not, `then` runs once they are
+  if (!canKeep || !(await missing(names).catch(() => [])).length) return true;
+  waiting = then; say(t(setting ? 'Saved. He starts by himself when everything is installed.' : 'Saved. First press "{n}" at the top.', { n: t($('setup-go').textContent === t('Finish installing') ? 'Finish installing' : 'Start using the voice changer') })); if (!setting) { await checkSetup(); $('setup-go').scrollIntoView({ block: 'center' }); $('setup-go').focus({ preventScroll: true }); } return false;
+}
+async function checkSetup(broke) {
+  if (setting || !canKeep) return; const need = (await missing().catch(() => [])).reduce((n, p) => n + p.size, 0), all = sizeOf(ALL); $('setup').hidden = !need; $('setup-track').hidden = true; if (!need) return;
+  put($('setup-go'), need < all ? 'Finish installing' : 'Start using the voice changer'); $('setup-go').disabled = false;
+  if (broke) put($('setup-note'), broke, { n: MB(need) }); else if (need < all) put($('setup-note'), 'Some parts are missing: {n} left to download.', { n: MB(need) });
+  else put($('setup-note'), 'Downloads everything once ({n}): both villagers, typed words, English and French. Wi-Fi is best.', { n: MB(need) });
+}
+$('setup-go').onclick = () => (setting ??= (async () => {
+  $('setup-go').disabled = true; put($('setup-go'), 'Installing…'); $('setup-track').hidden = false; let broke = null; say(waiting ? t('Saved. He starts by himself when everything is installed.') : '');
+  try { await install((a, b) => { $('setup-track').firstElementChild.style.width = `${a / b * 100}%`; put($('setup-note'), '{a} of {b}. Keep this page open.', { a: MB(a), b: MB(b) }); }); }
+  catch (e) { console.warn('Installing stopped.', e); broke = e.name === 'QuotaExceededError' ? 'Not enough free space on this device: {n} more needed.' : 'The download stopped. Check your connection and press again: {n} left, the rest is kept.'; }
+  setting = null; unfinished = !!broke; await checkSetup(broke); showStored(); if (broke) return; if (!(await missing()).length) say(t('Everything is installed. Record, open a file or type some words.')); const go = waiting; waiting = null; go?.();
+})());
 async function showStored() {
   const n = await stored().catch(() => 0); $('ai-size').textContent = t('On this device: {n}', { n: MB(n) }); $('ai-delete').disabled = !n; return n;
 }
 $('ai-delete').onclick = async () => {
-  if (!confirm(t('Delete the AI from this device? Using it in Studio again will download {a}, plus {b} if you type words.', { a: MB(sizeOf(NEEDS[who()])), b: MB(sizeOf(SPEECH) - sizeOf(['engine'])) }))) return;
+  if (!confirm(t('Delete the AI from this device? Using Studio again will download {n}.', { n: MB(sizeOf(ALL)) }))) return;
   const working = !!worker; dismiss(); worker?.terminate(); worker = null; $('bar').style.width = 0; $('ai-delete').disabled = true;
-  const left = await remove().catch(() => -1); await showStored(); deleted = left === 0; $('ai-check').hidden = false; $('ai-check').open = true;
+  const left = await remove().catch(() => -1); await showStored(); checkSetup(); $('ai-check').hidden = false; $('ai-check').open = true;
   put($('ai-result'), left === 0 ? 'Deleted. The page looked again and found none of it left.' : 'Some of it could not be deleted. Close other tabs of this site and try again.'); $('ai-result').classList.toggle('bad', left !== 0);
   if (working) say(t('Stopped, because the AI was deleted.'));
 };

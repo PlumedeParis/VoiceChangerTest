@@ -14,10 +14,29 @@ export const sizeOf = (names) => names.flatMap((n) => FILES[n]).reduce((a, b) =>
 export const place = (name, i) => new URL(`../model/studio/${name}.${i}`, import.meta.url).href;
 const pieces = Object.entries(FILES).flatMap(([name, sizes]) => sizes.map((size, i) => ({ name, url: place(name, i), size })));
 
+export const ALL = Object.keys(FILES);
+// The pieces that are not on this device, or not whole.
+export async function missing(names = ALL) {
+  const want = pieces.filter((p) => names.includes(p.name)); if (!self.caches || !await caches.has(STORE)) return want;
+  const c = await caches.open(STORE), out = []; for (const p of want) { const r = await c.match(p.url), n = r?.headers.get('content-length'); if (!r || (n && +n !== p.size)) out.push(p); } return out;
+}
+// Fetch what is missing. Finished pieces are kept, so a broken download goes on where it stopped.
+export async function install(tell = () => {}) {
+  await forgetOld(); const list = await missing(), total = sizeOf(ALL); let got = total - list.reduce((n, p) => n + p.size, 0); tell(got, total); if (!list.length) return;
+  navigator.storage?.persist?.().catch(() => {}); // ask the browser not to clear it by itself
+  const store = await caches.open(STORE);
+  for (const p of list) for (let go = 1; ; go++) {
+    let at = 0; try {
+      const r = await fetch(p.url, { cache: 'no-store' }); if (!r.ok) throw new Error(`${p.url}: ${r.status}`); const bytes = new Uint8Array(p.size), from = r.body.getReader();
+      for (;;) { const { done, value } = await from.read(); if (done) break; bytes.set(value, at); at += value.length; tell(got + at, total); } if (at !== p.size) throw new Error(`${p.url} is incomplete`);
+      await store.put(p.url, whole(bytes)); got += p.size; break;
+    } catch (e) { tell(got, total); if (go === 3 || e.name === 'QuotaExceededError') throw e; await new Promise((ok) => setTimeout(ok, 1500 * go)); }
+  }
+}
+export const whole = (bytes) => new Response(bytes, { headers: { 'content-length': String(bytes.length) } });
 // Bytes really present right now, looked up piece by piece: of everything, or of some parts.
-export async function stored(names = Object.keys(FILES)) {
-  if (!self.caches || !await caches.has(STORE)) return 0;
-  const have = new Set((await (await caches.open(STORE)).keys()).map((r) => r.url)); return pieces.reduce((n, p) => n + (names.includes(p.name) && have.has(p.url) ? p.size : 0), 0);
+export async function stored(names = ALL) {
+  return sizeOf(names) - (await missing(names)).reduce((n, p) => n + p.size, 0);
 }
 export async function forgetOld() { if (self.caches) for (const k of OLD) await caches.delete(k);
   if (self.caches && await caches.has(STORE)) { const c = await caches.open(STORE), good = new Set(pieces.map((p) => p.url)); for (const r of await c.keys()) if (!good.has(r.url)) await c.delete(r); } // pieces an update replaced

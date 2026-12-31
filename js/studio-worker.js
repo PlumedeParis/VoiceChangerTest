@@ -1,10 +1,8 @@
-import { renderStudio } from './engine.js';
 import { gruntOver } from './grunts.js';
-import { renderAi } from './ai.js';
 import { renderHd, readMemory, understand } from './hd.js';
 import { Mouth, build, readWeights } from './mouth.js';
 import { speak, SAY_RATE } from './say.js';
-import { STORE, FILES, FULL, NEEDS, SPEECH, sizeOf, place, forgetOld } from './voice-store.js';
+import { STORE, FILES, FULL, NEEDS, SPEECH, sizeOf, place, forgetOld, whole } from './voice-store.js';
 
 async function fetchParts(names, tell) {
   await forgetOld().catch(() => {});
@@ -16,7 +14,7 @@ async function fetchParts(names, tell) {
     const bytes = new Uint8Array(FILES[name][i]), from = r.body.getReader(); let at = 0;
     for (;;) { const { done, value } = await from.read(); if (done) break; bytes.set(value, at); at += value.length; tell((got + at) / total); }
     if (at !== FILES[name][i]) throw new Error(`${url} is incomplete`);
-    got += at; await store?.put(url, new Response(bytes)).catch(() => { spare[url] = bytes; }); if (!store) spare[url] = bytes;
+    got += at; await store?.put(url, whole(bytes)).catch(() => { spare[url] = bytes; }); if (!store) spare[url] = bytes;
   }
   return async (name) => { // unzip straight into place, one piece at a time, to stay light on phones
     let i = 0; const zipped = new ReadableStream({ async pull(c) { if (i === FILES[name].length) return c.close(); const url = place(name, i++); c.enqueue(spare[url] ?? new Uint8Array(await (await store.match(url)).arrayBuffer())); } }, { highWaterMark: 0 });
@@ -58,9 +56,8 @@ async function say({ text, lang }) {
 onmessage = async ({ data }) => {
   if (data.text) { try { await say(data); } catch (e) { console.warn('Could not say it.', e); postMessage({ failed: true }); } return; }
   if (data.warm) { prepare(data.warm).catch(() => {}); return; } // the real try reports what went wrong
-  const { audio, sr, model, grunts } = data, { hum, pitch, chatter } = data.opts, opts = data.opts = grunts ? { ...data.opts, hum: Math.min(0.1, hum), chatter: false } : data.opts, tell = (p) => postMessage({ progress: p }); let r, basic = false;
-  if (model) { try { r = await full(data); } catch (e) { console.warn('Full voice failed, using the small one.', e); basic = true; } }
-  r ??= model ? renderAi(audio, sr, model, opts, tell) : renderStudio(audio, sr, opts, tell);
+  const { audio, sr, model, grunts } = data, { hum, pitch, chatter } = data.opts, opts = data.opts = grunts ? { ...data.opts, hum: Math.min(0.1, hum), chatter: false } : data.opts;
+  let r; try { r = await full(data); } catch (e) { console.warn('The voice failed.', e); return postMessage({ failed: true }); }
   r.audio = gruntOver(r.audio, sr, grunts, { hum, pitch, pauses: chatter }, r.track);
-  postMessage({ done: true, basic, audio: r.audio, track: r.track }, [r.audio.buffer]);
+  postMessage({ done: true, audio: r.audio, track: r.track }, [r.audio.buffer]);
 };

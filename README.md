@@ -51,11 +51,13 @@ Only numbers are stored. No recordings, game audio or game artwork are included.
 
 **Size.** The weights are rounded to coarse steps, one step size per row, and each rounding error is passed on to the weights not yet rounded, using what real speech does to that layer (the GPTQ method). That took the files from 154 to 110 MB with the same scores for words, likeness and clarity on our test clips.
 
-**Grunts** (`js/grunts.js`, `model/grunts.bin`, 0.14 MB). His wordless "huhhh"s were made once by the full Studio voice from computer-spoken hums, with melodies shaped like the villagers' calls. The Hrmm slider sets how many syllables become a grunt, in Instant and in Studio.
+**Grunts** (`js/grunts.js`, `model/grunts.bin`, 0.14 MB). His wordless "huhhh"s were made once by the full Studio voice from computer-spoken hums, with melodies shaped like the villagers' calls. The Hrmm slider adds them in your pauses, so every word stays; only the last bit of the slider swaps the words for grunts.
 
 **Calls.** In Instant, "Use him in calls and games" finds a virtual audio cable and plays into it, so other programs can use it as a microphone. This needs a computer with Chrome or Edge.
 
 **French.** The villager model only learned from English villagers. For French, Studio skips the English sound memory, stays closer to your own melody, acts more gently, and moves his mouth like yours (`shapeMouth` in `js/hd.js`). It needs no extra download.
+
+**Installing.** "Start using the voice changer" fetches every part once (127 MB, `install` in `js/voice-store.js`). Finished parts are kept, a stopped download goes on where it was, also when you come back to the tab, and at every visit the page checks that nothing is missing. If the AI cannot run, Studio says so instead of using a simpler voice.
 
 **Timing.** Acting holds some words longer, and every sentence makes up for it (`perform` in `js/hd.js`), so he takes as long as you did. The Speed slider goes from 0.7 to 1.5 times that.
 

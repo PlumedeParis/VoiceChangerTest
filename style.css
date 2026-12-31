@@ -79,3 +79,7 @@ body.drag main { outline: 6px dashed var(--gold); }
 #type { display: flex; gap: 12px; align-items: stretch; margin: 4px 0 16px; }
 #words { flex: 1; min-width: 0; margin: 4px; padding: 10px 12px; resize: vertical; font: 400 1rem/1.4 system-ui, sans-serif; color: var(--text); background: var(--well); border: 2px solid var(--line); border-radius: 0; box-shadow: 4px 0 var(--ink), -4px 0 var(--ink), 0 4px var(--ink), 0 -4px var(--ink); }
 #words::placeholder { color: var(--dim); opacity: 1; }
+#setup { margin-bottom: 24px; padding-bottom: 20px; border-bottom: 3px solid var(--line); }
+#setup-go { width: calc(100% - 8px); margin: 4px; }
+#setup-track { height: 16px; margin: 16px 4px 0; background: var(--well); box-shadow: 0 0 0 4px var(--ink); }
+#setup-track i { display: block; height: 100%; width: 0; background: var(--xp); }
