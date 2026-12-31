@@ -78,7 +78,7 @@ test('words are acted: a long one is held, a punchy one drops, a question rises'
   const f0 = new Float64Array(420), loud = new Float64Array(420).fill(-70), word = (a, n, slope = 0, l = -20) => { for (let i = 0; i < n; i++) { f0[a + i] = 120 * 2 ** (slope * i / n / 12); loud[a + i] = l; } };
   word(20, 90); word(140, 25); word(190, 22, 0, -14); word(260, 50); word(340, 45, 5); // ohhh / a / DONK / filler / question?
   const p = perform(f0, loud), rise = (a, b) => 12 * Math.log2(p.hz[b] / p.hz[a]);
-  assert.ok(p.hold[65] > 1.15, `held ${p.hold[65]}`); assert.ok(p.hold[200] < 1.05); assert.ok(rise(192, 208) < -3, `drop ${rise(192, 208)}`); assert.ok(rise(355, 382) > 3, `rise ${rise(355, 382)}`); assert.ok(p.hz.every(Number.isFinite));
+  assert.ok(p.hold[65] / p.hold[200] > 1.1, `held ${p.hold[65]} against ${p.hold[200]}`); assert.ok(Math.abs(p.hold.reduce((x, y) => x + y, 0) / p.hold.length - 1) < 0.01, 'and he still takes as long as you'); assert.ok(rise(192, 208) < -3, `drop ${rise(192, 208)}`); assert.ok(rise(355, 382) > 3, `rise ${rise(355, 382)}`); assert.ok(p.hz.every(Number.isFinite));
   const calm = perform(f0, loud, { act: 0 }); assert.ok(calm.hold.every((h) => Math.abs(h - 1) < 1e-9));
 });
 test('typed words are cleaned and cut into sentences without losing any', () => {

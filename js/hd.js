@@ -54,7 +54,12 @@ export function perform(f0, loud, { base = 265, spread = 4, stress = 2, droop = 
   // The more you act yourself, the less is added: the whole swing stays what was measured on a real newsreader (about 4.6 semitones).
   let avg = 0, wide = 0; for (const i of on) avg += o[i] / on.length; for (const i of on) wide += (o[i] - avg) ** 2 / on.length; const fit = Math.min(1, (3.6 + 0.8 * act) / Math.sqrt(wide || 1)); for (const i of on) o[i] = avg + (o[i] - avg) * fit;
   const mid = pick(on.map((i) => o[i]), 0.5), W = 11 + 3 * act; for (const i of on) { const w = o[i] > mid ? 9 + act : W; hz[i] = clamp(base * 2 ** (w * Math.tanh((o[i] - mid) / w) / 12), low, 700); } // he dips deep but never squeaks: his real shouts stop near 430 Hz
-  return { hz, hold: blur(hold, 3), push: blur(push, 2) };
+  // What he holds longer he makes up for in the rest of that sentence, so he never falls behind you.
+  const held = blur(hold, 3); for (let a = 0; a < words.length;) {
+    let b = a; while (words[b].after <= 20 && b < words.length - 1) b++; const from = Math.max(0, words[a].a - 12), to = Math.min(n, words[b].b + 13, b < words.length - 1 ? words[b + 1].a - 12 : n);
+    let s = 0; for (let i = from; i < to; i++) s += held[i]; s /= to - from; for (let i = from; i < to; i++) held[i] /= s; a = b + 1;
+  }
+  return { hz, hold: held, push: blur(push, 2) };
 }
 // French words live in your own melody, so there he meets you halfway: your tune at his height, mixed with his.
 export function meet(hz, f0, base = 265, low = 95) {

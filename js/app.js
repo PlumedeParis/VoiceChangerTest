@@ -165,7 +165,7 @@ const canSay = () => { $('say').disabled = !/[\p{L}\p{N}]/u.test($('words').valu
 $('words').oninput = canSay; $('say').onclick = speakWords;
 $('words').onkeydown = (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !$('say').disabled) { e.preventDefault(); speakWords(); } };
 // Your language is also the page's language.
-const langHint = () => { speak(lang()); $('words').lang = lang(); for (const id of ['hum', 'pitch', 'rasp', 'drawl', 'act']) paint(id); showStored(); };
+const langHint = () => { speak(lang()); $('words').lang = lang(); for (const id of ['hum', 'pitch', 'rasp', 'speed', 'act']) paint(id); showStored(); };
 for (const r of document.querySelectorAll('[name=lang]')) r.onchange = () => { keep('hrmm-lang', r.value); if (!tape) say(''); langHint(); if (brain()) convert(); };
 async function convert() {
   if (!input) return;
@@ -179,7 +179,7 @@ async function convert() {
     if (d.progress != null) { $('bar').style.width = `${d.progress * 100}%`; return; }
     output = { x: d.audio, sr: input.sr, track: d.track }; draw($('w-out'), output); showStored(); $('play-out').disabled = false; $('save').disabled = $('share').disabled = false; $('bar').style.width = 0; say(d.basic ? t('Ready, but the full voice could not load here, so this is the simpler one.') : t('Ready: {n} s of villager.', { n: num(d.audio.length / input.sr, 1) })); scene?.cheer(); worker = null; if (d.basic) w.terminate(); else rest(w);
   };
-  worker.postMessage({ clip: input.id, audio: input.x, sr: input.sr, opts: { ...voice(), drawl: +$('drawl').value, act: +$('act').value, lang: lang(), who: who(), chatter: $('chatter').checked }, model: brain(), grunts: (who() === 'goofy' && goofyGrunts) || grunts });
+  worker.postMessage({ clip: input.id, audio: input.x, sr: input.sr, opts: { ...voice(), drawl: 1 / $('speed').value, act: +$('act').value, lang: lang(), who: who(), chatter: $('chatter').checked }, model: brain(), grunts: (who() === 'goofy' && goofyGrunts) || grunts });
 }
 // Your clip shows loudness; the villager's shows his tune, block by block.
 function draw(c, clip, head = 0) {
@@ -230,11 +230,11 @@ $('save').onclick = () => {
 const TEXT = {
   act: (v) => (v < 0.15 ? 'calm' : v < 0.75 ? 'a little' : v < 1.25 ? 'like the news' : 'over the top'),
   hum: (v) => (v < 0.25 ? 'clear words' : v < 0.5 ? 'mumbled words' : v < 0.7 ? 'mostly hrmm' : 'only hrmm'),
-  pitch: (v) => (v ? `${v > 0 ? '+' : ''}${v}` : 'normal'), rasp: (v) => (v < 0.4 ? 'smooth' : v < 1.4 ? 'normal' : 'gravelly'), drawl: (v) => (v < 1.03 ? 'your timing' : t('{n}% slower', { n: Math.round(v * 100 - 100) })),
+  pitch: (v) => (v ? `${v > 0 ? '+' : ''}${v}` : 'normal'), rasp: (v) => (v < 0.4 ? 'smooth' : v < 1.4 ? 'normal' : 'gravelly'), speed: (v) => (Math.abs(v - 1) < 0.02 ? 'like you' : t(v > 1 ? '{n}% faster' : '{n}% slower', { n: Math.round(Math.abs(v - 1) * 100) })),
 };
 function paint(id) { const e = $(id); e.style.setProperty('--v', `${(e.value - e.min) / (e.max - e.min) * 100}%`); const now = t(TEXT[id](+e.value)); e.previousElementSibling.querySelector('output').textContent = now; e.setAttribute('aria-valuetext', now); }
 const send = () => live?.node.port.postMessage(voice());
-for (const id of ['hum', 'pitch', 'rasp', 'drawl', 'act']) { $(id).oninput = () => { paint(id); send(); }; $(id).onchange = convert; }
+for (const id of ['hum', 'pitch', 'rasp', 'speed', 'act']) { $(id).oninput = () => { paint(id); send(); }; $(id).onchange = convert; }
 $('chatter').onchange = convert;
 
 // --- the downloaded AI --------------------------------------------------------
@@ -251,7 +251,7 @@ $('ai-delete').onclick = async () => {
 $('ai-site').textContent = location.hostname; forgetOld().catch(() => {});
 
 function keep(k, v) { try { return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v); } catch { return null; } }
-for (const k in VOICE) { $(k).value = VOICE[k]; paint(k); } paint('drawl'); paint('act');
+for (const k in VOICE) { $(k).value = VOICE[k]; paint(k); } paint('speed'); paint('act');
 
 if (keep('hrmm-ears') === 'headphones') document.querySelector('[value=headphones]').checked = true;
 if (keep('hrmm-who') === 'goofy') document.querySelector('[value=goofy]').checked = true;
