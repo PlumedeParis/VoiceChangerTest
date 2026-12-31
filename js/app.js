@@ -315,7 +315,7 @@ async function hear(d, id) {
   else { const p = d.part ?? grunt(d.noise); if (p) { slot.buf = s.ctx.createBuffer(1, p.x.length, p.sr); slot.buf.copyToChannel(p.x, 0); slot.track = p.track; } }
   slot.done = true; if (speaker !== s || id !== asked) return; s.ctx.resume(); const wait = s.line.findIndex((q) => !q.done), ready = wait < 0 ? s.line : s.line.slice(0, wait); if (!ready.length) return; // always in order
   const { last, wait: rest } = ready[ready.length - 1], have = ready.reduce((n, q) => n + (q.buf?.duration ?? 0), 0) + (s.going ? Math.max(0, s.end - s.ctx.currentTime) : 0); if (!last && !s.going && have * 1000 < rest * 1.2 + 150) return; s.going = !last;
-  for (const q of s.line.splice(0, ready.length)) { if (!q.buf) continue; const n = s.ctx.createBufferSource(); n.buffer = q.buf; n.connect(s.ctx.destination); const from = Math.max(s.end, s.ctx.currentTime + 0.05); s.end = from + q.buf.duration + (q.last ? 0.35 : 0.05); s.on.add(n); n.start(from); n.onended = () => { s.on.delete(n); if (!s.on.size) face = REST; }; follow(s, from, q.buf.duration, q.track); }
+  say(''); for (const q of s.line.splice(0, ready.length)) { if (!q.buf) continue; const n = s.ctx.createBufferSource(); n.buffer = q.buf; n.connect(s.ctx.destination); const from = Math.max(s.end, s.ctx.currentTime + 0.05); s.end = from + q.buf.duration + (q.last ? 0.35 : 0.05); s.on.add(n); n.start(from); n.onended = () => { s.on.delete(n); if (!s.on.size) face = REST; }; follow(s, from, q.buf.duration, q.track); }
 }
 const mouthpiece = () => ({ ctx: new AudioContext(), on: new Set(), line: [], end: 0, going: false });
 async function openShop() {
@@ -325,7 +325,7 @@ async function openShop() {
   w.onmessage = ({ data: d }) => {
     if (d.failed) return broke(); if (d.awake) { if (!thinking) { say(''); if ($('log').children.length === 1 && !speaker) { speaker = mouthpiece(); w.postMessage({ chat: 'read', read: $('log').textContent, id: asked, lang: lang(), voice: chatVoice() }); } } return; } if (d.stage || d.id !== asked) return;
     if (d.reply) { $('counter').dataset.said = 'part'; thinking = false; say(''); document.querySelector('#log .wait')?.remove(); bubble('him', d.reply.say, source(d.reply.from)); chips(d.reply.chips); showOffer(d.offer); keep('hrmm-bag', JSON.stringify(d.bag)); showBag(d.bag); if (d.reply.traded) scene?.cheer(); if (d.reply.search) bubble('him wait', '…'); }
-    if (d.part || d.noise || d.clip) hear(d, d.id);
+    if (d.making) say(t('His voice is loading…')); if (d.part || d.noise || d.clip) hear(d, d.id);
   };
   w.postMessage({ chat: 'wake', lang: lang(), model, singer, bag: bagOf() }); return w;
 }

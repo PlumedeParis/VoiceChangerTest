@@ -80,12 +80,11 @@ async function tell(text, d, c, fr, still, send, cut) {
   const book = !d.live && await c.lines(fr), some = book && cut?.map((x) => book[x] ?? book[x.replace(/ ?[.,!?:]+$/, '')]);
   if (some?.every(Boolean)) return some.forEach((q, i) => send({ clip: q.bytes.slice().buffer, track: q.track, text, last: i === some.length - 1 })); // a trade, put together from recorded phrases
   const ready = book && book[text]; if (ready) return send({ clip: ready.bytes.slice().buffer, track: ready.track, text, last: true }); // recorded ahead
-  // The Studio voice is about four times slower to make: only on devices that proved fast enough (measured on earlier answers).
-  const rich = fr && c.quick && c.quick * 4 * text.length < 12000, parts = c.voice.script(text); let left = parts.reduce((n, p) => n + (p.say?.length ?? 0), 0);
+  send({ making: true }); const rich = fr, parts = c.voice.script(text); let left = parts.reduce((n, p) => n + (p.say?.length ?? 0), 0);
   for (let i = 0; i < parts.length; i++) {
     const p = parts[i], last = i === parts.length - 1; if (p.noise) { send({ noise: p.noise, wait: left * c.pace, last }); continue; }
     const t = performance.now(), x = c.voice.tighten(await speak(p.say, d.lang, c.kit), SAY_RATE); await new Promise((ok) => setTimeout(ok)); if (!still()) return;
-    const y = (rich && await studio(x, c)) || c.voice.villager(x, SAY_RATE, c.model, c.singer, d.voice); if (!still()) return; left -= p.say.length; c.pace = (performance.now() - t) / p.say.length; if (!y.sr) c.quick = c.pace; send({ part: { x: y.audio, sr: y.sr ?? c.voice.CHAT_RATE, track: y.track }, wait: left * c.pace, last }, [y.audio.buffer]);
+    const y = (rich && await studio(x, c)) || c.voice.villager(x, SAY_RATE, c.model, c.singer, d.voice); if (!still()) return; left -= p.say.length; c.pace = (performance.now() - t) / p.say.length; send({ part: { x: y.audio, sr: y.sr ?? c.voice.CHAT_RATE, track: y.track }, wait: left * c.pace, last }, [y.audio.buffer]);
   }
 }
 onmessage = async ({ data }) => {

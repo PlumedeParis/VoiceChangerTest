@@ -96,6 +96,7 @@ export const FR = {
   "Your bag": "Ton sac",
   "Start over with a new bag": "Recommencer avec un nouveau sac",
   "He is a small AI inside your device. He knows trading and Minecraft, and can be wrong. Questions he cannot answer himself, and searches, are sent to the Minecraft Wiki.": "C’est une petite IA dans ton appareil. Il connaît le commerce et Minecraft, et il peut se tromper. Les questions qu’il ne connaît pas, et les recherches, sont envoyées au Minecraft Wiki.",
+  "His voice is loading…": "Sa voix charge…",
   "He is walking to the counter…": "Il marche vers le comptoir…",
   "He could not answer here. Close other tabs and apps, then try again.": "Il n’a pas pu répondre ici. Ferme d’autres onglets et applis, puis réessaie.",
   "Hrmm! A customer! Buying or selling? You can also ask me about Minecraft.": "Hrmm ! Un client ! Tu achètes ou tu vends ? Tu peux aussi me poser des questions sur Minecraft.",
