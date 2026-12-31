@@ -64,53 +64,64 @@ function world(scene, M) {
 }
 
 // --- Villager ---------------------------------------------------------------
-const SKIN = ['#bd8b72', '#b98870', '#c08f76', '#b5836b'];
+// A cartoon newsreader kind of villager: big eyes, a bendy brow, teeth behind the nose, and a lot of attitude.
+const SKIN = ['#eba672', '#e8a26f', '#eeaa76', '#e9a471'], JAW = ['#cd8451', '#ca814f', '#d08754'], NOSE = '#cb7b48';
 export const JOBS = {
-  plain: { robe: '#5b4334', trim: '#3f2d22', sash: '#77543c' },
+  plain: { robe: '#7f5d55', trim: '#4a332e', sash: '#6b4b44' },
   librarian: { robe: '#e8e2d2', trim: '#8a2f26', sash: '#8a2f26', hat: 'book', specs: true },
-  smith: { robe: '#4b4038', trim: '#1d1b1b', sash: '#262424', patch: true },
-  farmer: { robe: '#8a6a3c', trim: '#5c4526', sash: '#c9a24c', hat: 'straw' },
-  nitwit: { robe: '#3f7f3a', trim: '#2a5a27', sash: '#2f6a2b' },
-  baby: { robe: '#6b4d3b', trim: '#4a3428', sash: '#8a6146', baby: true },
+  smith: { robe: '#574a42', trim: '#1d1b1b', sash: '#262424', patch: true },
+  farmer: { robe: '#94734a', trim: '#5c4526', sash: '#c9a24c', hat: 'straw' },
+  nitwit: { robe: '#4b8b45', trim: '#2a5a27', sash: '#35742f' },
+  baby: { robe: '#7f5d55', trim: '#4a332e', sash: '#6b4b44', baby: true },
 };
-function faceDraw(p, n, job) { // 8 x 10 front of the head
-  n(SKIN, 0, 0, 8, 10);
-  p('#3b261c', 1, 4, 6, 1); p('#ffffff', 1, 5); p('#ffffff', 6, 5); p('#0f7a2c', 2, 5); p('#0f7a2c', 5, 5);
-  p('#a4715b', 1, 6, 2, 1); p('#a4715b', 5, 6, 2, 1); p('#8c5344', 2, 8, 4, 1);
-  if (job.patch) { p('#1a1a1a', 5, 5, 2, 1); p('#1a1a1a', 0, 3, 8, 1); }
-}
+const flat = (c) => new T.MeshLambertMaterial({ color: c });
 function villager() {
-  const root = new T.Group(), body = new T.Group(), head = new T.Group(), nose = new T.Group(), arms = new T.Group(); root.add(body, head);
+  const root = new T.Group(), body = new T.Group(), head = new T.Group(), nose = new T.Group(), arms = new T.Group(); root.add(body); body.add(head);
   const box = (w, h, d, m, x, y, z, to, grow = 0) => { const b = new T.Mesh(new T.BoxGeometry((w + grow) * P, (h + grow) * P, (d + grow) * P), m); b.position.set(x * P, y * P, z * P); b.castShadow = b.receiveShadow = true; to.add(b); return b; };
-  let hats = new T.Group(), skins = [];
-  const skin = mat(tex(8, 10, (p, n) => n(SKIN), 21));
-  head.position.y = 24 * P;
-  const headMesh = box(8, 10, 8, [skin, skin, skin, skin, skin, skin], 0, 5, 0, head);
-  nose.position.set(0, 3 * P, 4 * P); head.add(nose, hats);
-  box(2, 4, 2, mat(tex(2, 4, (p) => { p('#b07c64', 0, 0, 2, 4); p('#a06c56', 1, 0, 1, 4); p('#8c5a47', 0, 3, 2, 1); })), 0, -2, 1, nose);
-  const mouth = box(4, 1, 0.3, new T.MeshLambertMaterial({ color: '#3a120f' }), 0, 1.2, 4.02, head); mouth.castShadow = false;
-  const lids = [-2, 2].map((x) => { const l = box(2, 1, 0.3, skin, x, 4.5, 4.02, head); l.castShadow = false; return l; });
-  const brow = box(6, 1, 0.5, new T.MeshLambertMaterial({ color: '#33211a' }), 0, 5.6, 4.1, head);
-  arms.position.set(0, 19.5 * P, 0.5 * P); arms.rotation.x = -0.75; body.add(arms);
-  const cloth = { value: null };
+  const plain = (m) => { m.castShadow = false; return m; }; let skins = []; const hats = new T.Group();
+  // head: clear skin above, darker jaw from under the eyes down
+  const face = (seed) => mat(tex(8, 10, (p, n) => { n(SKIN); n(JAW, 0, 7, 8, 3); if (seed === 24) p('#da9562', 2, 1); }, seed)), side = face(23), front = face(24), top = mat(tex(8, 8, (p, n) => n(SKIN), 25));
+  head.position.y = 24 * P; box(8, 10, 8, [side, side, top, top, front, side], 0, 5, 0, head);
+  nose.position.set(0, 3.3 * P, 4 * P); head.add(nose, hats);
+  const bridge = flat(NOSE), tip = flat('#b56a38'); box(2.1, 3.5, 2, [bridge, bridge, bridge, tip, bridge, bridge], 0, -1.75, 1, nose); box(2.1, 0.7, 2, tip, 0, -3.8, 1, nose);
+  // eyes: whites, pupils that look around, lids of skin that come down
+  const white = new T.MeshLambertMaterial({ color: '#ffffff', emissive: '#ffffff', emissiveIntensity: 0.12 }), green = new T.MeshLambertMaterial({ color: '#16a02a', emissive: '#16a02a', emissiveIntensity: 0.25 }), lidM = flat('#dc9763');
+  const eyes = [-2.35, 2.35].map((x) => { const g = new T.Group(); g.position.set(x * P, 4.15 * P, 4 * P); head.add(g); const w = plain(box(2.1, 1.7, 0.16, white, 0, 0, 0.02, g)), pupil = plain(box(0.95, 0.95, 0.16, green, 0, 0, 0.1, g)), lid = plain(box(2.3, 1, 0.3, lidM, 0, 0, 0.12, g)), low = plain(box(2.3, 1, 0.3, flat(JAW[0]), 0, 0, 0.12, g)); return { g, w, pupil, lid, low }; });
+  // the brow is one bar that bends
+  const brow = new T.Mesh(new T.BoxGeometry(6.4 * P, 0.95 * P, 0.55 * P, 14, 1, 1), flat('#3a261c')); brow.position.set(0, 5.9 * P, 4.2 * P); brow.castShadow = true; head.add(brow); const flatBrow = brow.geometry.attributes.position.array.slice();
+  function bend(arch, tilt) { const q = brow.geometry.attributes.position; for (let i = 0; i < q.count; i++) { const x = flatBrow[i * 3] / P, u = x / 3.2; q.setY(i, flatBrow[i * 3 + 1] + (arch * (0.55 - u * u) + tilt * u) * P); } q.needsUpdate = true; brow.geometry.computeVertexNormals(); }
+  // mouth, wider than the nose, with teeth
+  const mouth = new T.Group(); mouth.position.set(0, 2.55 * P, 4.03 * P); head.add(mouth); const teeth = flat('#fff6e6');
+  const hole = plain(box(4.3, 1, 0.1, flat('#1c0907'), 0, -0.5, 0, mouth)), up = plain(box(4, 0.4, 0.12, teeth, 0, -0.2, 0.05, mouth)), down = plain(box(3.6, 0.32, 0.12, teeth, 0, -0.8, 0.05, mouth)), tongue = plain(box(2.9, 0.4, 0.1, flat('#a63a34'), 0, -0.6, 0.03, mouth));
+  function talk(open) { const h = 0.12 + open * 1.95; mouth.visible = open > 0.04; hole.scale.y = h; hole.position.y = -h / 2 * P; up.scale.y = Math.min(1, h); up.position.y = -0.2 * Math.min(1, h) * P; down.visible = h > 1; down.position.y = (-h + 0.16) * P; tongue.visible = h > 0.9; tongue.position.y = (-h + 0.45) * P; mouth.scale.x = 1.04 - open * 0.16; }
+  arms.position.set(0, 19.5 * P, 0.5 * P); arms.rotation.x = -0.75; body.add(arms); const cloth = { value: null };
   function dress(name) {
-    const j = JOBS[name] || JOBS.plain; for (const m of skins) { body.remove(m); arms.remove(m); m.geometry.dispose(); } skins = []; hats.clear();
-    const shade = (c, f) => '#' + new T.Color(c).multiplyScalar(f).getHexString();
-    const cols = (c) => [c, c, shade(c, 0.92), shade(c, 1.07)];
-    const front = mat(tex(8, 20, (p, n) => { n(cols(j.robe)); p(j.trim, 3, 0, 2, 20); p(shade(j.trim, 1.35), 3, 0, 1, 20); p(j.sash, 0, 11, 8, 2); p(j.trim, 0, 18, 8, 2); if (j.patch) p('#141313', 1, 3, 6, 15); }, 31));
-    const side = mat(tex(6, 20, (p, n) => { n(cols(j.robe)); p(j.sash, 0, 11, 6, 2); p(j.trim, 0, 18, 6, 2); }, 32));
-    const sleeve = mat(tex(8, 8, (p, n) => n(cols(shade(j.robe, 1.18))), 33)), cuff = mat(tex(8, 4, (p, n) => { n(cols(shade(j.trim, 0.9))); p('#b98870', 3, 0, 2, 4); }, 36)), leg = mat(tex(4, 6, (p, n) => { n(['#4a3b33', '#43352e']); p('#2a211d', 0, 4, 4, 2); }, 34));
-    skins.push(box(8, 20, 6, [side, side, front, front, front, front], 0, 14, 0, body, 0.5), box(4, 6, 4, leg, -2, 3, 0, body), box(4, 6, 4, leg, 2, 3, 0, body));
+    const j = JOBS[name] || JOBS.plain; for (const m of skins) { m.removeFromParent(); m.geometry.dispose(); } skins = []; hats.clear();
+    const shade = (c, f) => '#' + new T.Color(c).multiplyScalar(f).getHexString(), cols = (c) => [c, shade(c, 0.95), shade(c, 1.05)];
+    const seam = shade(j.trim, 1.15);
+    const chest = mat(tex(8, 20, (p, n) => { n(cols(j.robe)); p(seam, 3, 0, 2, 20); p(j.trim, 3, 0, 1, 20); p(j.sash, 0, 11, 8, 2); p(j.trim, 0, 18, 8, 2); if (j.patch) p('#141313', 1, 3, 6, 15); }, 31));
+    const flank = mat(tex(6, 20, (p, n) => { n(cols(j.robe)); p(j.sash, 0, 11, 6, 2); p(j.trim, 0, 18, 6, 2); }, 32));
+    const sleeve = mat(tex(8, 8, (p, n) => n(cols(shade(j.robe, 1.08))), 33)), cuff = mat(tex(8, 4, (p, n) => { n(cols(shade(j.robe, 0.94))); p(SKIN[0], 3, 0, 2, 4); }, 36)), leg = mat(tex(4, 6, (p, n) => { n(['#4a3b33', '#43352e']); p('#2a211d', 0, 4, 4, 2); }, 34));
+    const neck = mat(tex(9, 3, (p, n) => { const c = shade(j.trim, 0.72); n([c, shade(c, 1.15)]); p(shade(j.trim, 1.5), 1, 1); p(shade(j.trim, 1.5), 7, 1); p(shade(c, 0.6), 3, 0, 3, 3); }, 37));
+    skins.push(box(8, 20, 6, [flank, flank, chest, chest, chest, chest], 0, 14, 0, body, 0.5), box(4, 6, 4, leg, -2, 3, 0, body), box(4, 6, 4, leg, 2, 3, 0, body), box(9, 2.6, 8.9, neck, 0, 23, 0.1, body));
     skins.push(box(4, 8, 4, sleeve, -6, -3, 2, arms), box(4, 8, 4, sleeve, 6, -3, 2, arms), box(8, 3.6, 3.6, cuff, 0, -5.2, 2, arms));
-    const f = mat(tex(8, 10, (p, n) => faceDraw(p, n, j), 22)); headMesh.material = [skin, skin, skin, skin, f, skin];
-    if (j.hat === 'straw') { const s = mat(tex(16, 16, (p, n) => n(['#d8b75a', '#c9a548', '#e3c76f', '#b8933a']), 35)); box(17, 1, 17, s, 0, 8, 0, hats); box(9, 3, 9, s, 0, 9.5, 0, hats); }
-    if (j.hat === 'book') { const s = new T.MeshLambertMaterial({ color: '#9b3127' }), w = new T.MeshLambertMaterial({ color: '#efe6cc' }); box(11, 0.8, 9, s, 0, 12.2, 0, hats); box(10, 1.4, 8, w, 0, 11.1, 0, hats); box(11, 0.8, 9, s, 0, 10.3, 0, hats); }
-    if (j.specs) { const g = new T.MeshLambertMaterial({ color: '#d8a93a' }); for (const x of [-2, 2]) { box(3, 0.4, 0.4, g, x, 3.6, 4.4, hats); box(3, 0.4, 0.4, g, x, 5.4, 4.4, hats); box(0.4, 2, 0.4, g, x - 1.4, 4.5, 4.4, hats); box(0.4, 2, 0.4, g, x + 1.4, 4.5, 4.4, hats); } }
-    lids[1].visible = !j.patch; cloth.value = j; body.scale.setScalar(j.baby ? 0.5 : 1); head.scale.setScalar(j.baby ? 0.8 : 1); head.userData.y = (j.baby ? 12 : 24) * P;
+    if (j.hat === 'straw') { const w = mat(tex(16, 16, (p, n) => n(['#d8b75a', '#c9a548', '#e3c76f', '#b8933a']), 35)); box(17, 1, 17, w, 0, 8.6, 0, hats); box(9, 3, 9, w, 0, 10, 0, hats); }
+    if (j.hat === 'book') { const c = flat('#9b3127'), w = flat('#efe6cc'); box(11, 0.8, 9, c, 0, 12.2, 0, hats); box(10, 1.4, 8, w, 0, 11.1, 0, hats); box(11, 0.8, 9, c, 0, 10.3, 0, hats); }
+    if (j.specs) { const g = flat('#e0b040'); for (const x of [-2.35, 2.35]) { for (const y of [3, 5.3]) plain(box(3, 0.32, 0.3, g, x, y, 4.75, hats)); for (const q of [-1.35, 1.35]) plain(box(0.32, 2.5, 0.3, g, x + q, 4.15, 4.75, hats)); } plain(box(2, 0.32, 0.3, g, 0, 4.6, 4.75, hats)); }
+    if (j.patch) { const k = flat('#191717'); plain(box(2.9, 2.4, 0.5, k, 2.35, 4.15, 4.2, hats)); plain(box(8.3, 0.7, 8.3, k, 0, 7.4, 0, hats)); }
+    eyes[1].g.visible = !j.patch; cloth.value = j; body.scale.setScalar(j.baby ? 0.5 : 1); head.scale.setScalar(j.baby ? 1.6 : 1);
   }
   dress('plain');
-  return { root, head, body, nose, arms, mouth, lids, brow, dress, get job() { return cloth.value; } };
+  // shut: 0 wide open .. 1 closed; squeeze: lower lids
+  function gaze(x, y, shut, squeeze) { for (const e of eyes) { e.pupil.position.x = x * 0.55 * P; e.pupil.position.y = (y * 0.36 - shut * 0.12) * P; const h = shut * 1.75; e.lid.visible = h > 0.05; e.lid.scale.y = h; e.lid.position.y = (0.9 - h / 2) * P; const l = squeeze * 0.6; e.low.visible = l > 0.05; e.low.scale.y = l; e.low.position.y = (-0.9 + l / 2) * P; } }
+  return { root, head, body, nose, arms, brow, bend, talk, gaze, dress, get job() { return cloth.value; } };
 }
+// What he can do with himself: head pitch, turn, tilt; body lean; brow height, arch, slant; eyelids, squeeze; shoulders
+const POSES = [
+  [0.02, 0, 0, 0, 0.1, 1.0, 0, 0.08, 0, 0], [0.12, 0.3, 0.2, 0.07, 0.8, 1.3, 0.35, 0, 0, 0.5], [0.06, -0.32, -0.22, -0.08, 0.7, 1.2, -0.4, 0, 0, 0.3], [-0.16, 0.08, 0.05, 0.02, 1.2, 1.6, 0, 0, 0, 1],
+  [0.2, -0.12, 0.14, 0.05, -0.35, 0.1, 0.1, 0.4, 0.5, 0.1], [0.1, 0.22, -0.17, -0.05, -0.2, 0.3, 0.7, 0.28, 0.3, 0.2], [-0.05, -0.2, 0.24, 0.1, 0.9, 1.4, -0.2, 0.05, 0, 0.7],
+];
+const REST_POSES = [[0.04, 0, 0, 0, 0, 0.9, 0, 0.12, 0, 0], [0.05, 0.12, 0.09, 0.02, 0.05, 0.8, 0.15, 0.3, 0, 0], [0.02, -0.14, -0.07, -0.02, 0.35, 1.1, -0.2, 0.08, 0, 0.1]];
 
 export function startScene(canvas, sense) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'low-power' });
@@ -124,7 +135,7 @@ export function startScene(canvas, sense) {
   const disc = new T.Mesh(new T.PlaneGeometry(5, 5), new T.MeshBasicMaterial({ color: '#fff6c8', fog: false })); scene.add(disc);
   // emerald sparks
   const sparkM = new T.MeshBasicMaterial({ color: '#4dff8a' }), sparks = Array.from({ length: 28 }, () => { const m = new T.Mesh(new T.BoxGeometry(0.05, 0.05, 0.05), sparkM); m.visible = false; scene.add(m); return { m, life: 0, v: new T.Vector3() }; });
-  let mood = 0, moodTo = 0, pad = 0, W = 0, H = 0, lv = 0, mo = 0, pt = 0, look = [0, 0], cur = [0, 0], last = performance.now(), hop = 0; const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  let mood = 0, moodTo = 0, pad = 0, W = 0, H = 0, lv = 0, mo = 0, pt = 0, look = [0, 0], cur = [0, 0], last = performance.now(), hop = 0, goal = REST_POSES[0], at = -1, since = 0, low = true, dart = 0, spot = [0, 0], eye = [0, 0], blink = 2; const pose = [...goal], vel = goal.map(() => 0), clamp = (x) => Math.max(0, Math.min(1, x)), calm = matchMedia('(prefers-reduced-motion: reduce)');
   addEventListener('pointermove', (e) => { const r = canvas.getBoundingClientRect(), cx = r.left + (r.width - pad) / 2; look = [(e.clientX - cx) / innerWidth, (e.clientY - r.top - r.height * 0.4) / innerHeight]; });
   const tmp = new T.Color();
   function frame(now) {
@@ -132,20 +143,29 @@ export function startScene(canvas, sense) {
     const w = canvas.clientWidth, h = canvas.clientHeight; const p = innerWidth > 900 ? Math.min(500, w * 0.42) : 0;
     if (w !== W || h !== H || p !== pad) { W = w; H = h; pad = p; renderer.setSize(w, h, false); cam.aspect = w / h; if (p) cam.setViewOffset(w, h, p / 2, 0, w, h); else cam.clearViewOffset(); cam.updateProjectionMatrix(); }
     const baby = v.job.baby, wide = Math.min(1, (w - pad) / h);
-    cam.position.set(quiet ? 0.5 : 0.5 + Math.sin(t * 0.15) * 0.25, baby ? 1.05 : 1.75, (baby ? 2.6 : 4) + (1 - wide) * 1.2); cam.lookAt(0, baby ? 0.78 : 1.42, 0);
+    cam.position.set(quiet ? 0.5 : 0.5 + Math.sin(t * 0.15) * 0.25, baby ? 1.05 : 1.75, (baby ? 2.5 : 3.6) + (1 - wide) * 1.1); cam.lookAt(0, baby ? 0.92 : 1.5, 0);
     mood += (moodTo - mood) * Math.min(1, dt * 2.2);
     scene.background.copy(tmp.copy(SKY[0]).lerp(SKY[1], mood)); scene.fog.color.copy(tmp.copy(FOG[0]).lerp(FOG[1], mood)); sun.color.copy(tmp.copy(SUN[0]).lerp(SUN[1], mood)); M.cloud.color.copy(tmp.set('#ffffff').lerp(FOG[1], mood * 0.8));
     sun.intensity = 2.6 - mood * 0.5; hemi.intensity = 1.9 - mood * 0.75; M.glass.emissiveIntensity = mood * 1.2; disc.position.set(-9 - mood * 3, 14 - mood * 7.5, -48); disc.material.color.set(mood > 0.5 ? '#ffd089' : '#fff6c8');
     if (!quiet) { clouds.position.x = ((t * 0.35) % 60) - 30 + 15; }
     lv += (s.level - lv) * Math.min(1, dt * 22); mo += (s.level * (0.35 + 0.65 * s.mouth) - mo) * Math.min(1, dt * 24); pt += (s.pitch - pt) * Math.min(1, dt * 14);
     cur[0] += (look[0] - cur[0]) * Math.min(1, dt * 5); cur[1] += (look[1] - cur[1]) * Math.min(1, dt * 5);
-    const busy = s.busy ? Math.sin(t * 9) * 0.18 : 0, k = quiet ? 0.3 : 1;
-    v.head.rotation.set(cur[1] * 0.5 - pt * lv * 0.28 * k, cur[0] * 1.1 + busy, (quiet ? 0 : Math.sin(t * 0.8) * 0.025) + lv * Math.sin(t * 5) * 0.05 * k);
-    hop += (lv * 0.035 * k - hop) * Math.min(1, dt * 18); v.head.position.y = v.head.userData.y + hop; v.root.scale.set(1, 1 + (quiet ? 0 : Math.sin(t * 1.7) * 0.004), 1);
-    v.nose.rotation.x = -lv * 0.28 * k + (quiet ? 0 : Math.sin(t * 21) * lv * 0.1); v.nose.rotation.z = quiet ? 0 : Math.sin(t * 13) * lv * 0.12;
-    v.mouth.visible = mo > 0.06; v.mouth.scale.set(1 - mo * 0.25, 0.4 + mo * 2.4, 1); v.mouth.position.y = (1.4 - mo * 0.9) * P; v.brow.position.y = (5.55 + pt * lv * 1.1) * P;
-    const bl = (t % 4.6) < 0.13; for (const l of v.lids) l.position.z = (bl ? 4.02 : 3.7) * P;
-    v.arms.rotation.x = -0.75 + lv * 0.06 * k;
+    // act: a new pose on every fresh phrase, reached with a springy overshoot
+    since += dt; if (lv > 0.3 && low && since > 0.38) { let n; do n = Math.random() * POSES.length | 0; while (n === at); at = n; goal = POSES[n]; since = 0; low = false; } if (lv < 0.2) low = true;
+    if (lv < 0.08 && since > 1.1) { if (since > 3.6 || POSES.includes(goal)) { goal = REST_POSES[Math.random() * REST_POSES.length | 0]; since = 1.2; } }
+    const soft = POSES.includes(goal) ? 210 : 45, k = quiet ? 0.3 : 1; for (let left = dt; left > 0; left -= 0.016) { const d = Math.min(left, 0.016); for (let i = 0; i < 10; i++) { vel[i] += ((goal[i] - pose[i]) * soft - vel[i] * Math.sqrt(soft) * 1.25) * d; pose[i] += vel[i] * d; } }
+    const busy = s.busy ? Math.sin(t * 9) * 0.18 : 0, nod = lv * 0.1 * k, breathe = quiet ? 0 : Math.sin(t * 1.7);
+    v.head.rotation.set(cur[1] * 0.35 + pose[0] * k + nod - pt * lv * 0.22 * k, cur[0] * 0.75 + pose[1] * k + busy, pose[2] * k);
+    hop += (lv * 0.5 * k - hop) * Math.min(1, dt * 18); v.head.position.y = (24 + hop + pose[9] * 0.25) * P;
+    v.body.rotation.set(pose[0] * 0.25 * k, pose[1] * 0.35 * k + cur[0] * 0.15, pose[3] * k); v.root.scale.set(1, 1 + breathe * 0.004, 1);
+    v.nose.rotation.x = -lv * 0.16 * k - vel[0] * 0.02 * k; v.nose.rotation.z = -vel[2] * 0.035 * k + (quiet ? 0 : Math.sin(t * 13) * lv * 0.05);
+    v.talk(Math.min(1, mo * 1.25)); v.brow.position.y = (5.7 + Math.max(-0.3, pose[4]) * 0.75 + pt * lv * 0.7) * P; v.bend(Math.max(0, pose[5]) * 0.62 + lv * 0.25, pose[6]);
+    // eyes dart to a new spot now and then, and stay with the pointer in between
+    if (t > dart) { dart = t + 0.5 + Math.random() * 2.2; spot = Math.random() < 0.45 ? [0, 0] : [Math.random() * 1.6 - 0.8, Math.random() * 0.8 - 0.4]; }
+    eye[0] += (spot[0] * k - pose[1] * 0.6 + cur[0] * 0.8 - eye[0]) * Math.min(1, dt * 26); eye[1] += (spot[1] * k - cur[1] * 0.6 - eye[1]) * Math.min(1, dt * 26);
+    if (t > blink + 0.13) blink = t + 1.6 + Math.random() * 3.4; const shut = t > blink ? 1 : clamp(pose[7]);
+    v.gaze(Math.max(-1, Math.min(1, eye[0])), Math.max(-1, Math.min(1, eye[1])), shut, clamp(pose[8]));
+    v.arms.rotation.x = -0.75 - pose[9] * 0.1 * k + lv * 0.05 * k; v.arms.position.y = (19.5 + pose[9] * 0.6 * k + breathe * 0.08) * P;
     for (const q of sparks) if (q.life > 0) { q.life -= dt; q.m.position.addScaledVector(q.v, dt); q.v.y -= dt * 0.8; q.m.scale.setScalar(Math.max(0.01, q.life)); q.m.visible = q.life > 0; }
     renderer.render(scene, cam);
   }

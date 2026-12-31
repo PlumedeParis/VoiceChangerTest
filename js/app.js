@@ -210,10 +210,10 @@ $('ai-site').textContent = location.hostname; showStored();
 
 function portrait(c, job) {
   const g = c.getContext('2d'), p = (col, x, y, w = 1, h = 1) => { g.fillStyle = col; g.fillRect(x, y, w, h); }, y = job === 'baby' ? 4 : 2;
-  p('#bd8b72', 2, y, 8, 10); p('#c99a80', 3, y, 6, 3); p('#3b261c', 3, y + 4, 6); p('#fff', 3, y + 5); p('#fff', 8, y + 5); p('#0f7a2c', 4, y + 5); p('#0f7a2c', 7, y + 5); p('#8c5344', 4, y + 8, 4); p('#a06c56', 5, y + 5, 2, 4);
-  const robe = { plain: '#5b4334', librarian: '#e8e2d2', smith: '#2a2624', farmer: '#8a6a3c', nitwit: '#3f7f3a', baby: '#6b4d3b' }[job]; p(robe, job === 'baby' ? 3 : 1, y + 10, job === 'baby' ? 6 : 10, 5);
+  p('#eba672', 2, y, 8, 10); p('#cd8451', 2, y + 7, 8, 3); p('#3a261c', 3, y + 4, 6); p('#fff', 3, y + 5, 2, 2); p('#fff', 7, y + 5, 2, 2); p('#16a02a', 4, y + 5, 1, 2); p('#16a02a', 7, y + 5, 1, 2); p('#b56a38', 5, y + 6, 2, 4);
+  const robe = { plain: '#7f5d55', librarian: '#e8e2d2', smith: '#574a42', farmer: '#94734a', nitwit: '#4b8b45', baby: '#7f5d55' }[job]; p(robe, job === 'baby' ? 3 : 1, y + 10, job === 'baby' ? 6 : 10, 5);
   if (job === 'librarian') { p('#9b3127', 1, 0, 10); p('#efe6cc', 2, 1, 8); p('#9b3127', 1, 2, 10); p('#d8a93a', 2, y + 6, 3); p('#d8a93a', 7, y + 6, 3); }
-  if (job === 'smith') { p('#1a1a1a', 2, y + 3, 8); p('#1a1a1a', 7, y + 5, 2); }
+  if (job === 'smith') { p('#1a1a1a', 2, y + 3, 8); p('#1a1a1a', 7, y + 5, 2, 2); }
   if (job === 'farmer') { p('#d8b75a', 3, 0, 6, 2); p('#c9a548', 0, 2, 12); }
 }
 function keep(k, v) { try { return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v); } catch { return null; } }
