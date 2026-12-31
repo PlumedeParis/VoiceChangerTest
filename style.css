@@ -73,3 +73,4 @@ body.drag main { outline: 6px dashed var(--gold); }
 }
 #ai { align-items: center; margin-top: 16px; } #ai-size { flex: 1; }
 #ai-check ol { padding-left: 1.4em; } #ai-check li { margin-bottom: 8px; overflow-wrap: anywhere; } #ai-result { color: var(--xp); } #ai-result.bad { color: #ff9d8f; }
+#version { font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 700; }

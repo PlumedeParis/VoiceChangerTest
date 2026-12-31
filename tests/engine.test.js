@@ -48,7 +48,7 @@ test('studio survives empty and silent input, and WAV size is right', () => {
 });
 test('the version on the page matches package.json', () => {
   const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
-  assert.ok(read('index.html').includes(`<span id="version">v${JSON.parse(read('package.json')).version}</span>`));
+  const v = JSON.parse(read('package.json')).version, page = read('index.html'); assert.ok(page.includes(`<span id="version">v${v}</span>`)); for (const f of ['style.css', 'js/app.js']) assert.ok(page.includes(`${f}?v=${v}"`), `${f} needs ?v=${v}`);
 });
 
 test('the AI villager talks at his pitch, live and in studio', () => {

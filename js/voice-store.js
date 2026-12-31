@@ -9,6 +9,6 @@ const pieces = Object.entries(FILES).flatMap(([name, sizes]) => sizes.map((size,
 // Bytes really present right now, looked up piece by piece.
 export async function stored() {
   if (!self.caches || !await caches.has(STORE)) return 0;
-  const store = await caches.open(STORE); let n = 0; for (const p of pieces) if (await store.match(p.url)) n += p.size; return n;
+  const have = new Set((await (await caches.open(STORE)).keys()).map((r) => r.url)); return pieces.reduce((n, p) => n + (have.has(p.url) ? p.size : 0), 0);
 }
 export async function remove() { if (self.caches) await caches.delete(STORE); return stored(); }
