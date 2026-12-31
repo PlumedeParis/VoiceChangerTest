@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Analyzer, LiveEngine, renderStudio, encodeWav, N } from '../js/engine.js';
 import { AiEngine, renderAi } from '../js/ai.js';
+import { FILES, place } from '../js/voice-store.js';
 import { sing } from '../js/hd.js';
 import { readModel } from '../js/net.js';
 const SR = 48000;
@@ -69,6 +70,5 @@ test('the Studio melody is high, lively, and leaves silence alone', () => {
   const mid = on[on.length >> 1]; assert.ok(mid > 260 && mid < 360, `${mid}`); assert.ok(on.at(-20) / on[20] > 1.4, 'range'); assert.equal(y[130], 0); assert.ok(sing(new Float64Array(50), new Float64Array(50)).every((f) => f === 0));
 });
 test('every piece of the Studio voice is there, whole and small enough for GitHub', () => {
-  const src = readFileSync(new URL('../js/studio-worker.js', import.meta.url), 'utf8'), files = Function(`return ${src.match(/FILES = (\{.*?\})/)[1]}`)();
-  for (const [name, sizes] of Object.entries(files)) sizes.forEach((s, i) => { assert.equal(readFileSync(new URL(`../model/studio/${name}.${i}`, import.meta.url)).length, s, `${name}.${i}`); assert.ok(s < 5e7); });
+  for (const [name, sizes] of Object.entries(FILES)) sizes.forEach((s, i) => { assert.equal(readFileSync(new URL(place(name, i))).length, s, `${name}.${i}`); assert.ok(s < 5e7); });
 });

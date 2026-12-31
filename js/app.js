@@ -1,5 +1,6 @@
 import { encodeWav } from './engine.js';
 import { readModel } from './net.js';
+import { stored, remove, TOTAL } from './voice-store.js';
 // The villager network. If it cannot be loaded, the page still works with the older voice engine.
 let model = null;
 const loading = fetch(new URL('../model/villager.bin', import.meta.url)).then(async (r) => { if (!r.ok) throw new Error(r.status); model = readModel(await r.arrayBuffer()); }).catch((e) => console.warn('Villager network not loaded, using the basic voice.', e));
@@ -87,6 +88,8 @@ for (const r of document.querySelectorAll('[name=ears]')) r.onchange = () => { k
 $('sink').onchange = () => live?.ctx.setSinkId($('sink').value).catch(() => say('Could not use that output.', true));
 
 // --- studio -----------------------------------------------------------------
+const MB = (n) => `${Math.round(n / 1e6)} MB`;
+let deleted = false;
 let tape = null, input = null, output = null, worker = null, player = null, take = 'villager';
 async function record() {
   if (busy) return; busy = true; $('rec').disabled = true; stopPlay();
@@ -126,7 +129,9 @@ function load(x, sr, name) {
   input = { x, sr }; take = name; $('trade').hidden = false; draw($('w-in'), input); convert();
 }
 async function convert() {
-  if (!input) return; if (!model) { const mine = input; await loading; if (input !== mine) return; } stopPlay(); worker?.terminate(); output = null; $('play-out').disabled = true; $('save').disabled = true; draw($('w-out'), null);
+  if (!input) return;
+  if (deleted && brain() && !confirm(`You deleted the AI. Download it again (${MB(TOTAL)})?`)) return say('Nothing was downloaded. Choose "Clearer words" to convert without the AI.');
+  if (brain()) deleted = false; if (!model) { const mine = input; await loading; if (input !== mine) return; } stopPlay(); worker?.terminate(); output = null; $('play-out').disabled = true; $('save').disabled = true; draw($('w-out'), null);
   worker = new Worker(new URL('./studio-worker.js', import.meta.url), { type: 'module' });
   say('He is thinking it over…');
   const fail = () => { worker = null; say('The villager could not finish that clip. Try a shorter one.', true); $('bar').style.width = 0; };
@@ -134,7 +139,7 @@ async function convert() {
   worker.onmessage = ({ data: d }) => {
     if (d.stage === 'fetch') say(`Fetching the full villager voice, only this once: ${Math.round(d.progress * d.mb)} of ${d.mb} MB`); else if (d.stage) say(d.progress < 0.24 ? 'He is listening to your words…' : d.progress < 0.95 ? 'He is saying it his way…' : 'Polishing…');
     if (d.progress != null) { $('bar').style.width = `${d.progress * 100}%`; return; }
-    output = { x: d.audio, sr: input.sr, track: d.track }; draw($('w-out'), output); $('play-out').disabled = false; $('save').disabled = false; $('bar').style.width = 0; say(d.basic ? 'Ready, but the full voice could not load here, so this is the simpler one.' : `Ready: ${(d.audio.length / input.sr).toFixed(1)} s of villager.`); scene?.cheer(); worker.terminate(); worker = null;
+    output = { x: d.audio, sr: input.sr, track: d.track }; draw($('w-out'), output); showStored(); $('play-out').disabled = false; $('save').disabled = false; $('bar').style.width = 0; say(d.basic ? 'Ready, but the full voice could not load here, so this is the simpler one.' : `Ready: ${(d.audio.length / input.sr).toFixed(1)} s of villager.`); scene?.cheer(); worker.terminate(); worker = null;
   };
   worker.postMessage({ audio: input.x, sr: input.sr, opts: { ...voice(), drawl: +$('drawl').value, chatter: $('chatter').checked }, model: brain() });
 }
@@ -189,6 +194,19 @@ function paint(id) { const e = $(id); e.style.setProperty('--v', `${(e.value - e
 const send = () => live?.node.port.postMessage(voice());
 for (const id of ['hum', 'pitch', 'rasp', 'drawl']) { $(id).oninput = () => { paint(id); send(); }; $(id).onchange = convert; }
 $('chatter').onchange = convert;
+
+// --- the downloaded AI --------------------------------------------------------
+async function showStored() {
+  const n = await stored().catch(() => 0); $('ai-size').textContent = n ? `On this device: ${MB(n)}` : 'On this device: 0 MB'; $('ai-delete').disabled = !n; return n;
+}
+$('ai-delete').onclick = async () => {
+  if (!confirm(`Delete the AI from this device? Using it in Studio again will download ${MB(TOTAL)}.`)) return;
+  const working = !!worker; worker?.terminate(); worker = null; $('bar').style.width = 0; $('ai-delete').disabled = true;
+  const left = await remove().catch(() => -1); await showStored(); deleted = left === 0; $('ai-check').hidden = false; $('ai-check').open = true;
+  $('ai-result').textContent = left === 0 ? 'Deleted. The page looked again and found none of it left.' : 'Some of it could not be deleted. Close other tabs of this site and try again.'; $('ai-result').classList.toggle('bad', left !== 0);
+  if (working) say('Stopped, because the AI was deleted.');
+};
+$('ai-site').textContent = location.hostname; showStored();
 
 function portrait(c, job) {
   const g = c.getContext('2d'), p = (col, x, y, w = 1, h = 1) => { g.fillStyle = col; g.fillRect(x, y, w, h); }, y = job === 'baby' ? 4 : 2;
