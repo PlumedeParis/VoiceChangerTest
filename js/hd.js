@@ -9,7 +9,7 @@ const T = 500, SAMPLES = 80080, EDGE = 30, DIM = 768, OUT = 40000, HOP = OUT / 1
 // Average loudness of a real villager in third-octave bands from 100 Hz, in dB.
 const TONE = [-14.5, -6.3, 3.4, 6.8, 9.7, 9.3, 4.4, 3.5, 1.2, -5.4, -4.8, -4.9, -3.7, -9.1, -10.3, -14.5, -23.4, -24.7, -24.4];
 // Who is talking: how high he speaks, how lively, and his tone.
-const WHO = { news: { tone: TONE, style: {} }, goofy: { tone: [1, 4, 3, -4, -5, -1, 0, 2, 8, 8, 6, 2, 2, 0, -4, -8, -12, -22, -23], /* honky, a bit through the nose */ style: { base: 165, low: 75 } } };
+const WHO = { news: { tone: TONE, style: {} }, goofy: { tone: [1, 4, 3, -4, -5, -1, 0, 2, 8, 8, 6, 2, 2, 0, -4, -8, -12, -22, -23], /* honky, a bit through the nose */ style: { base: 165, low: 75 }, clean: true } }; // clean: his clips had a room in them, and he learned that too
 const DEFAULTS = { who: 'news', pitch: 0, rasp: 1, drawl: 1, hum: 0, act: 1, lang: 'en' };
 const st = (f) => 12 * Math.log2(Math.max(f, 1) / 100);
 
@@ -130,7 +130,7 @@ export function shapeMouth(his, yours, f0, loud, line, amount = 0.8, breath = 0.
   return y;
 }
 
-function polish(x, TONE) {
+function polish(x, TONE, clean) {
   const N = 4096, fft = makeFFT(N), re = new Float64Array(N), im = new Float64Array(N), P = new Float64Array(N / 2); // his average tone
   for (let p = 0; p + N <= Math.max(x.length, N); p += N / 2) { im.fill(0); for (let i = 0; i < N; i++) re[i] = (x[p + i] || 0) * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / N)); fft(re, im, false); for (let k = 0; k < N / 2; k++) P[k] += re[k] ** 2 + im[k] ** 2; }
   const hz = TONE.map((_, i) => 100 * 2 ** (i / 3)), have = hz.map((c) => { let s = 0, n = 0; for (let k = 1; k < N / 2; k++) { const f = k * OUT / N; if (f >= c * 0.84 && f < c * 1.19) { s += P[k]; n++; } } return 10 * Math.log10(s / Math.max(1, n) + 1e-14); });
@@ -139,7 +139,7 @@ function polish(x, TONE) {
   const y = new Float32Array(x.length), H = N / 4;
   for (let p = -N; p < x.length; p += H) { im.fill(0); const w = (i) => 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N); for (let i = 0; i < N; i++) re[i] = (x[p + i] || 0) * w(i); fft(re, im, false); for (let k = 0; k < N; k++) { const q = gain[k <= N / 2 ? k : N - k]; re[k] *= q; im[k] *= q; } fft(re, im, true); for (let i = 0; i < N; i++) if (p + i >= 0 && p + i < y.length) y[p + i] += re[i] * w(i) / 1.5; }
   const L = 1200, e = new Float64Array(y.length); let sum = 0; for (let i = 0; i < y.length + L / 2; i++) { sum += (y[i] || 0) ** 2 - (y[i - L] || 0) ** 2; if (i >= L / 2) e[i - L / 2] = Math.sqrt(Math.max(0, sum) / L) + 1e-6; }
-  const ref = pick(e.filter((_, i) => i % 200 === 0), 0.9); let pk = 1e-6; for (let i = 0; i < y.length; i++) { y[i] *= clamp((ref / Math.max(e[i], ref * 0.05)) ** 0.22, 0.75, 1.4); pk = Math.max(pk, Math.abs(y[i])); }
+  const ref = pick(e.filter((_, i) => i % 200 === 0), 0.9); let pk = 1e-6; for (let i = 0; i < y.length; i++) { y[i] *= clamp((ref / Math.max(e[i], ref * 0.05)) ** 0.22, 0.75, 1.4); if (clean) y[i] *= clamp((e[i] / (ref * 0.06)) ** 1.5, 0.05, 1); /* the room left after a word */ pk = Math.max(pk, Math.abs(y[i])); }
   for (let i = 0; i < y.length; i++) { const a = Math.abs(y[i] / pk * 1.25); y[i] = Math.sign(y[i]) * (a < 0.7 ? a : 0.7 + 0.25 * Math.tanh((a - 0.7) / 0.25)); } return y; // only the very tips are rounded off
 }
 function resample(x, from, to) {
@@ -169,7 +169,7 @@ export function pieces(vol, top, most = CHUNK) {
 // parts: { ort, open(name), memory, sound: { cord, make(jobs, tell), alike } } - one model is held at a time, for phones
 export async function renderHd(audio, sr, model, parts, opts = {}, onProgress = () => {}, known = null) {
   const q = { ...DEFAULTS, ...opts }, { ort } = parts, { y, f0, loud, F, feats } = known ?? await understand(audio, sr, model, parts, q.lang, (p) => onProgress(p * 0.35)); onProgress(0.35);
-  const { tone, style } = WHO[q.who] ?? WHO.news;
+  const { tone, style, clean } = WHO[q.who] ?? WHO.news;
   const tuner = await parts.open('tune');
   // his timeline: `drawl` times as long as yours
   const { hz: his, hold, push } = perform(f0, loud, { ...style, act: q.lang === 'fr' ? q.act * 0.4 : q.act }), /* strong acting blurs French words */ tune = q.lang === 'fr' ? meet(his, f0, style.base, style.low) : his, line = []; for (let p = 0; p < F - 0.01; p += 1 / (q.drawl * hold[Math.min(F - 1, Math.floor(p))])) line.push(Math.floor(p));
@@ -193,7 +193,7 @@ export async function renderHd(audio, sr, model, parts, opts = {}, onProgress = 
   // silence where you were silent, and gravel when asked
   const open = blur(vol.map((l) => clamp((l - top + 48) / 10, 0, 1)), 2), rough = clamp(q.rasp - 1, 0, 1) * 0.55; let ph = 0;
   for (let i = 0; i < out.length; i++) { const p = i / HOP, k = Math.floor(p), u = p - k; ph += (hz[k] || 300) / 2 / OUT; out[i] *= (swell[k] * (1 - u) + (swell[k + 1] ?? 1) * u) * (open[k] * (1 - u) + (open[k + 1] ?? 0) * u) * (1 - rough * (0.5 + 0.5 * Math.cos(2 * Math.PI * ph))); }
-  onProgress(0.97); const audioOut = resample(polish(out, tone), OUT, sr); onProgress(1);
+  onProgress(0.97); const audioOut = resample(polish(out, tone, clean), OUT, sr); onProgress(1);
   const level = Float32Array.from(vol, (l, i) => clamp((l - top + 42) / 42, 0, 1) * open[i]);
   return { audio: audioOut, track: { step: 0.01, f0: Float32Array.from(hz, (f) => f || 200), level, mouth: level.map((l) => Math.min(1, l * 1.1)) } };
 }

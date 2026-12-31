@@ -60,6 +60,8 @@ Only numbers are stored. No recordings, game audio or game artwork are included.
 
 **French.** The villager model only learned from English villagers. For French, Studio skips the English sound memory, stays closer to your own melody, acts more gently, and moves his mouth like yours (`shapeMouth` in `js/hd.js`). It needs no extra download.
 
+**Clean goofy.** The clips he learned from had room noise in them. Studio now fades what is left of the room after each word (10 dB quieter), and his grunts were cleaned once.
+
 **Installing.** "Start using the voice changer" fetches every part once (127 MB, `install` in `js/voice-store.js`). Finished parts are kept, a stopped download goes on where it was, also when you come back to the tab, and at every visit the page checks that nothing is missing. If the AI cannot run, Studio says so instead of using a simpler voice.
 
 **Timing.** Acting holds some words longer, and every sentence makes up for it (`perform` in `js/hd.js`), so he takes as long as you did. The Speed slider goes from 0.7 to 1.5 times that.
