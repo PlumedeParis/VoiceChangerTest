@@ -4,8 +4,9 @@ import { readModel } from './net.js';
 import { t, num, MB, put, speak } from './words.js';
 import { stored, remove, forgetOld, sizeOf, SPEECH, TOTAL } from './voice-store.js';
 // The villager network. If it cannot be loaded, the page still works with the older voice engine.
-let model = null, grunts = null;
+let model = null, grunts = null, singer = null;
 const loading = fetch(new URL('../model/villager.bin', import.meta.url)).then(async (r) => { if (!r.ok) throw new Error(r.status); model = readModel(await r.arrayBuffer()); }).catch((e) => console.warn('Villager network not loaded, using the basic voice.', e));
+const loadingVoice = Promise.all(['js/voice.wasm', 'model/voice.bin'].map(async (f) => { const r = await fetch(new URL(`../${f}`, import.meta.url)); if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })).then(([wasm, model]) => { singer = { wasm, model }; }).catch((e) => console.warn('New voice not loaded, using the older one.', e));
 const loadingGrunts = fetch(new URL('../model/grunts.bin', import.meta.url)).then(async (r) => { if (!r.ok) throw new Error(r.status); grunts = readGrunts(await r.arrayBuffer()); }).catch((e) => console.warn('Grunts not loaded, using synthetic ones.', e));
 if ('serviceWorker' in navigator && !self.crossOriginIsolated) navigator.serviceWorker.register('./sw.js').then(() => navigator.serviceWorker.ready).then(() => { // once, before anything is started
   if (!live && !busy && !tape && !input && !sessionStorage.getItem('cores')) { sessionStorage.setItem('cores', '1'); location.reload(); }
@@ -62,8 +63,8 @@ const voice = () => ({ hum: +$('hum').value, pitch: +$('pitch').value, rasp: +$(
 async function startLive() {
   if (busy || live) return; busy = true; $('go').disabled = true; say(t('Waking the villager…'));
   try {
-    const m = await openMic(); await loading; await loadingGrunts;
-    m.node = new AudioWorkletNode(m.ctx, 'villager', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], processorOptions: { model: brain(), grunts } });
+    const m = await openMic(); await loading; await loadingGrunts; await loadingVoice;
+    m.node = new AudioWorkletNode(m.ctx, 'villager', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], processorOptions: { model: brain(), grunts, voice: singer } });
     m.node.port.postMessage(voice()); m.node.port.postMessage({ start: true, speakers: onSpeakers() });
     let hi = onSpeakers(), late = 0; m.node.port.onmessage = (e) => { if (live !== m) return; face = e.data;
       if (!late) { late = e.data.late; const ms = Math.round(((m.ctx.baseLatency || 0) + (m.ctx.outputLatency || 0) + late / m.ctx.sampleRate) * 1000); ready = t('Live. About {n} ms behind you.', { n: ms }); if (!hi) say(ready); } if (hi && !e.data.greeting) { hi = false; say(ready); } };

@@ -1,4 +1,4 @@
-"""Builds js/mouth*.wasm: python3 engine/build.py  (needs clang and wasm-ld)
+"""Builds js/mouth*.wasm and js/voice.wasm: python3 engine/build.py  (needs clang and wasm-ld)
 Writes the Fourier steps as straight code, one column of channels at a time, then compiles mouth.c."""
 import math, os, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.join(HERE, '..', 'js')
@@ -56,3 +56,5 @@ if __name__ == '__main__':
                 subprocess.check_call(['clang', '--target=wasm32', '-O3', '-ffast-math', '-fno-builtin', '-nostdlib', '-msimd128', '-mbulk-memory'] + (['-mrelaxed-simd', '-DFMA'] if fast else []) + (['-matomics'] if shared else []) + ['-I', d, '-c', HERE + '/mouth.c', '-o', o])
                 subprocess.check_call(['wasm-ld', '--no-entry', '--export-dynamic', '--import-memory', '--export=__stack_pointer', '--export=__heap_base', '-z', 'stack-size=65536', '--initial-memory=1048576', '--max-memory=1073741824', o, '-o', f'{OUT}/{name}'] + (['--shared-memory'] if shared else []))
                 print(name, os.path.getsize(f'{OUT}/{name}'))
+        o = f'{d}/v.o'; subprocess.check_call(['clang', '--target=wasm32', '-O3', '-ffast-math', '-nostdlib', '-msimd128', '-mbulk-memory', '-c', HERE + '/voice.c', '-o', o])
+        subprocess.check_call(['wasm-ld', '--no-entry', '--export-dynamic', '--import-memory', '--export=__heap_base', '--initial-memory=1048576', '--max-memory=134217728', o, '-o', f'{OUT}/voice.wasm']); print('voice.wasm', os.path.getsize(f'{OUT}/voice.wasm'))

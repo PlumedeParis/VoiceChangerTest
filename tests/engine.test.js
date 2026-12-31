@@ -122,3 +122,7 @@ test('real grunts: none at the default, always at the top of the slider, never c
   assert.ok(tone(y, sr, sr * 3) < 0.05, 'the words are gone'); let e = 0; for (const v of y) { assert.ok(Math.abs(v) <= 0.951); e += v * v; } assert.ok(e / y.length > 1e-3, 'and something is said instead');
   const e2 = new LiveEngine(sr), { Grunter } = await import('../js/grunts.js'); e2.useGrunts(new Grunter(sr, bank)); e2.hum = 1; e2.start(true); const out = new Float32Array(128), z = new Float32Array(128); let pow = 0; for (let i = 0; i < sr * 2; i += 128) { e2.process(z, out); for (const v of out) { assert.ok(Number.isFinite(v)); pow += v * v; } } assert.ok(pow / sr / 2 > 1e-4, 'he says hello'); assert.equal(e2.greet, -1);
 });
+test('every script can at least be read by a browser', async () => {
+  const { spawnSync } = await import('node:child_process'), { readdirSync } = await import('node:fs');
+  for (const f of readdirSync(new URL('../js/', import.meta.url)).filter((n) => n.endsWith('.js'))) { const r = spawnSync(process.execPath, ['--input-type=module', '--check'], { input: readFileSync(new URL(`../js/${f}`, import.meta.url)) }); assert.equal(r.status, 0, `${f}: ${r.stderr}`); }
+});

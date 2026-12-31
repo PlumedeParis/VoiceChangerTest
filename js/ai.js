@@ -1,10 +1,12 @@
 // The villager network at work: live (AiEngine) and on whole recordings (renderAi).
 import { PROFILE } from './profile.js';
 import { LiveEngine, Morpher, Synth, HOP, K, N, clamp, lerp, tune, resize, grunting, gestureAt, median, DEFAULTS } from './engine.js';
+import { Voice, Upsampler, LOOK, BEHIND, RATE as VRATE } from './voice.js';
 import { Ears, VillagerNet, Downsampler, RATE, STEP, BANDS, BAND_HZ } from './net.js';
 
 // The network's own voice: the newsreader's pitch (Hz, as in Studio), and small tone corrections (Hz, dB) measured against him.
 const NEWS = { ...PROFILE, talk: { ...PROFILE.talk, pitch: 292 } }, FIX = [[0, 0], [250, 0], [317, -1], [400, -3], [504, -2], [635, 0], [1600, 1], [2540, 1], [4032, 0], [5080, 1], [6400, 3], [24000, 3]];
+const LOUD = 1, QUIET = -4; // output gain, and the softest speech level the network knows
 const WIN = 512, dB = (p) => 10 * Math.log10(p + 1e-13);
 
 // 80 bands -> the synthesiser's bins, for any sample rate
@@ -76,6 +78,29 @@ export class AiEngine extends LiveEngine {
       return between(q[0], q[1], clamp((t - q[0].at) / (q[1].at - q[0].at), 0, 1), this.duck);
     });
   }
+}
+
+// The current Instant voice: the same ears and melody, but the sound itself comes from js/voice.js. It hears 80 ms ahead.
+export class NewsEngine extends AiEngine {
+  constructor(sr, model, voice) {
+    super(sr, model); const { rnd } = this.syn; this.voice = new Voice(voice); this.up = new Upsampler(sr); this.delay = Math.ceil(0.1135 * sr) + this.down.half + 2 * HOP + 8;
+    const ring = new Float32Array(1 << 15), m = ring.length - 1; this.ring = ring; this.w = this.delay - Math.round((LOOK * 0.01 + BEHIND / VRATE) * sr); // where the first sample belongs
+    this.syn = { seed: 5, rnd, pos: 0, read(out, off, n) { for (let i = 0; i < n; i++) { const p = this.pos++ & m; out[off + i] = ring[p]; ring[p] = 0; } } };
+    this.f = new Float64Array(16); this.y = new Uint8Array(16); this.l = new Float64Array(16).fill(-90); this.t = 0; this.peak = -30; this.mel = new Float32Array(64); this.heardVoice = 0;
+  }
+  think(feat) { // t: this step; its pitch is known 3 steps late, and we sing step t - LOOK, so there is time to clean it up
+    const { params: q, f, y, l, mel } = this, t = this.t++, L = this.actor.net.look, at = (i) => (i + 1600) & 15; let e = 0;
+    for (let i = 0; i < 64; i++) e += 10 ** (feat[i] * 1.5 - 2.5); l[at(t)] = 10 * Math.log10(e); const [hz, pv] = this.actor.net.pitch(feat); f[at(t - L)] = Math.log2(hz); this.v = pv > (this.v ? 0.4 : 0.55); y[at(t - L)] = this.v ? 1 : 0;
+    if (this.v && pv > 0.8) { this.known++; this.mean += (Math.log2(hz) - this.mean) * Math.max(1 / this.known, 0.0025); this.peak += (l[at(t - L)] - this.peak) * Math.max(1 / this.known, 0.01); }
+    const m = t - LOOK, near = []; let votes = 0; for (let i = m - 2; i <= m + 2; i++) if (y[at(i)]) { votes++; near.push(f[at(i)]); } near.sort((a, b) => a - b); const on = votes > 2;
+    if (on) { const own = clamp(12 * (near[near.length >> 1] - (this.mean || near[0])), -9, 9); this.own += (own - this.own) * (this.was ? 0.7 : 1); } this.was = on;
+    const lvl = l[at(m)]; this.high = Math.max(lvl, this.high - 0.06); this.droop += (clamp((this.high - lvl - 10) / 16, 0, 1) - this.droop) * 0.1;
+    const lift = this.known > 20 ? clamp(QUIET - this.peak, 0, 18) / 15 : 0; for (let i = 0; i < 64; i++) mel[i] = feat[i] + lift; // very soft microphones
+    const target = tune(this.p, 0, this.own, this.droop * 0.7, 0), out = this.voice.step(mel, on ? target : 0, q.pitch, q.rasp), g = LOUD * 10 ** (this.duck / 20); let s2 = 0; for (const v of out) s2 += v * v;
+    this.up.push(out, (s) => { this.ring[this.w++ & 32767] = s * g; });
+    if (this.greet < 0) { this.level = clamp(Math.sqrt(s2 / out.length) * LOUD * 6, 0, 1); this.mouth = this.level * 0.9; this.f0 = target * 2 ** (q.pitch / 12); }
+  }
+  sing() {}
 }
 
 export function renderAi(input, sr, model, opts = {}, onProgress = () => {}, profile = NEWS) {

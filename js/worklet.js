@@ -1,10 +1,10 @@
 import { LiveEngine } from './engine.js';
-import { AiEngine } from './ai.js';
+import { AiEngine, NewsEngine } from './ai.js';
 import { Grunter } from './grunts.js';
 
 class Villager extends AudioWorkletProcessor {
-  constructor({ processorOptions: { model, grunts } = {} }) {
-    super(); this.e = model ? new AiEngine(sampleRate, model) : new LiveEngine(sampleRate); this.n = 0; if (grunts) this.e.useGrunts(new Grunter(sampleRate, grunts));
+  constructor({ processorOptions: { model, grunts, voice } = {} }) {
+    super(); this.e = model && voice ? new NewsEngine(sampleRate, model, voice) : model ? new AiEngine(sampleRate, model) : new LiveEngine(sampleRate); this.n = 0; if (grunts) this.e.useGrunts(new Grunter(sampleRate, grunts));
     this.port.onmessage = (m) => { if (m.data.start) this.e.start(m.data.speakers); else { const { e } = this; Object.assign(e.params, m.data); if (e.grunts && m.data.hum != null) { e.hum = m.data.hum; e.params.hum = Math.min(0.1, e.hum); } } };
   }
   process([i], [o]) {
