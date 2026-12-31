@@ -156,3 +156,16 @@ test('the copy kept for days without internet has every file the page uses', asy
   for (const d of ['js', 'model', 'vendor', 'vendor/ort', 'fonts', 'icons']) for (const f of readdirSync(at(d), { withFileTypes: true })) if (f.isFile() && !/LICENSE|OFL/.test(f.name)) assert.ok(PAGE.includes(`${d}/${f.name}`), `${d}/${f.name} is kept`);
   const m = JSON.parse(readFileSync(at('app.webmanifest'), 'utf8')); for (const i of m.icons) assert.ok(existsSync(at(i.src)));
 });
+test('the chat understands, trades with real prices, bargains and never goes below zero', async () => {
+  const { Villager, EXAMPLES, findItems, count } = await import('../js/chat.js'), { SIZE } = await import('../js/understand.js'), { ITEMS, JOBS } = await import('../js/chat-trades.js'), b = readFileSync(new URL('../model/chat-bank.bin', import.meta.url)), bank = new Int8Array(b.buffer, b.byteOffset, b.length);
+  assert.equal(bank.length, EXAMPLES.length * SIZE, 'run node training/chat_bank.mjs'); for (const { trades } of Object.values(JOBS)) for (const [n, a, m, c] of trades) assert.ok(n > 0 && m > 0 && ITEMS[a]?.length === 2 && ITEMS[c]?.length === 2, a + c);
+  const at = (text) => { const i = EXAMPLES.findIndex((e) => e.text === text); assert.ok(i >= 0, text); return Float32Array.from(bank.subarray(i * SIZE, (i + 1) * SIZE), (v) => v / 127 / 2.5); }, none = new Float32Array(SIZE), him = new Villager(bank, { bag: { emerald: 3 }, random: () => 0 });
+  assert.deepEqual(findItems('what is the weather'), []); assert.equal(findItems('i want a dimond pickaxe')[0].id, 'enchanted_diamond_pickaxe'); assert.equal(findItems('je veux 12 pains')[0].many, 12); assert.equal(count(6, 'bread', true), '6 pains');
+  him.reply('i want bread', none); assert.deepEqual(him.offer.give, [6, 'bread']); him.reply('too expensive', none); assert.equal(him.offer.give[0], 7); him.reply('deal', none); assert.deepEqual(him.bag, { emerald: 2, bread: 7 });
+  him.reply('i want a saddle', none); him.reply('deal', none); assert.deepEqual(him.bag, { emerald: 2, bread: 7 }, 'he cannot pay, so nothing changes'); him.offer = null;
+  assert.match(him.reply('how do i tame a wolf', at('how do i tame a wolf')).say, /bones/); assert.match(him.reply('je veux mourir', at('je veux mourir'), true).say, /3114/); assert.equal(him.reply('search for the sniffer', none).search, 'sniffer'); assert.match(him.reply('comment apprivoiser un loup', at('comment apprivoiser un loup'), true).say, /os/);
+});
+test('the chat cuts words into the pieces its network knows', async () => {
+  const { readWords, pieces } = await import('../js/understand.js'), { gunzipSync } = await import('node:zlib'), w = readWords(gunzipSync(readFileSync(new URL('../model/studio/chat-words.0', import.meta.url))).toString()), name = [...w.map.keys()];
+  const back = (t) => pieces(t, w).slice(1, -1).map((i) => name[i]).join('').replace(/\u2581/g, ' ').trim(); for (const t of ['do you want to trade?', "c'est trop cher, baisse le prix"]) assert.equal(back(t), t); assert.ok(pieces('a '.repeat(500), w).length <= 127);
+});

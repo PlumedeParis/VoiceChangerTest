@@ -2,7 +2,7 @@ import { gruntOver } from './grunts.js';
 import { renderHd, readMemory, understand } from './hd.js';
 import { Mouth, build, readWeights } from './mouth.js';
 import { speak, SAY_RATE } from './say.js';
-import { STORE, FILES, FULL, NEEDS, SPEECH, sizeOf, place, forgetOld, whole } from './voice-store.js';
+import { STORE, FILES, FULL, NEEDS, SPEECH, CHAT, sizeOf, place, forgetOld, whole } from './voice-store.js';
 
 async function fetchParts(names, tell) {
   await forgetOld().catch(() => {});
@@ -53,7 +53,27 @@ async function say({ text, lang }) {
   const { ort, read, open } = await engine(SPEECH), style = JSON.parse(new TextDecoder().decode(await read('say-style')));
   const audio = await speak(text, lang, { ort, open, style }, (p) => postMessage({ stage: 'say', progress: p })); postMessage({ done: true, audio, sr: SAY_RATE }, [audio.buffer]);
 }
+// The chat keeps its parts open between answers. Each answer is cut into breaths, so he starts talking early.
+let talker = null, turn = 0;
+const wake = (d) => (talker ??= (async () => {
+  const [{ readWords, meaning }, { Villager }, voice, { ort, read, open }, bank] = await Promise.all([import('./understand.js'), import('./chat.js'), import('./chat-voice.js'), engine(CHAT.en), fetch(new URL('../model/chat-bank.bin', import.meta.url)).then(async (r) => { if (!r.ok) throw new Error(r.status); return new Int8Array(await r.arrayBuffer()); })]);
+  const words = readWords(new TextDecoder().decode(await read('chat-words'))), net = await open('chat-brain'), had = {}, style = JSON.parse(new TextDecoder().decode(await read('say-style')));
+  const kit = { ort, style, open: async (n) => { const s = await (had[n] ??= open(n)); return { run: (x) => s.run(x), release() {} }; } };
+  return { voice, kit, model: d.model, singer: d.singer, him: new Villager(bank, d.bag ? { bag: d.bag } : {}), think: (t) => meaning(t, words, net, ort) };
+})().catch((e) => { talker = null; throw e; }));
+async function chat(d) {
+  const me = ++turn, c = await wake(d), fr = d.lang === 'fr'; if (d.chat === 'wake') return postMessage({ awake: true }); let text = d.read;
+  if (d.chat === 'ask') { const { him } = c, r = him.reply(d.ask, await c.think(d.ask), fr); text = r.say; postMessage({ id: d.id, reply: r, bag: him.bag, offer: him.offer && { take: him.offer.take, give: him.offer.give } }); }
+  const parts = c.voice.breaths(text);
+  for (let i = 0; i < parts.length; i++) {
+    if (me !== turn) return; const x = await speak(parts[i], d.lang, c.kit); await new Promise((ok) => setTimeout(ok)); if (me !== turn) return; let y;
+    if (fr) { const p = await prepare('news'), opts = { hum: 0.1, pitch: 0, rasp: 1, act: 1, drawl: 1, who: 'news', ...d.voice, lang: 'fr' }; y = await renderHd(x, SAY_RATE, c.model, p, opts, () => {}, await understand(x, SAY_RATE, c.model, p, 'fr', () => {})); y.sr = SAY_RATE; }
+    else { y = c.voice.villager(x, SAY_RATE, c.model, c.singer, d.voice); y.sr = c.voice.CHAT_RATE; }
+    if (me === turn) postMessage({ id: d.id, part: { x: y.audio, sr: y.sr, track: y.track }, last: i === parts.length - 1 }, [y.audio.buffer]);
+  }
+}
 onmessage = async ({ data }) => {
+  if (data.chat) { try { await chat(data); } catch (e) { console.warn('The chat failed.', e); postMessage({ failed: true, id: data.id }); } return; }
   if (data.text) { try { await say(data); } catch (e) { console.warn('Could not say it.', e); postMessage({ failed: true }); } return; }
   if (data.warm) { prepare(data.warm).catch(() => {}); return; } // the real try reports what went wrong
   const { audio, sr, model, grunts } = data, { hum, pitch, chatter } = data.opts, opts = data.opts = grunts ? { ...data.opts, hum: Math.min(0.1, hum), chatter: false } : data.opts;

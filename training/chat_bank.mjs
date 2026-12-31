@@ -1,0 +1,6 @@
+// node training/chat_bank.mjs : turns every example of js/chat-talk.js into numbers -> model/chat-bank.bin
+import fs from 'node:fs'; import zlib from 'node:zlib'; import * as ort from '../vendor/ort/ort.wasm.min.mjs';
+import { readWords, meaning, SIZE } from '../js/understand.js'; import { EXAMPLES } from '../js/chat.js';
+const at = (f) => new URL(`../${f}`, import.meta.url), open = (n) => zlib.gunzipSync(fs.readFileSync(at(`model/studio/${n}.0`)));
+export async function brain() { ort.env.wasm.wasmPaths = at('vendor/ort/').href; const e = open('engine'); ort.env.wasm.wasmBinary = e.buffer.slice(e.byteOffset, e.byteOffset + e.length); ort.env.wasm.numThreads = 1; const words = readWords(open('chat-words').toString()), net = await ort.InferenceSession.create(new Uint8Array(open('chat-brain'))); return (t) => meaning(t, words, net, ort); }
+if (process.argv[1].endsWith('chat_bank.mjs')) { const think = await brain(), out = new Int8Array(EXAMPLES.length * SIZE); let i = 0; for (const { text } of EXAMPLES) for (const v of await think(text)) out[i++] = Math.max(-127, Math.min(127, Math.round(v * 127 * 2.5))); fs.writeFileSync(at('model/chat-bank.bin'), out); console.log(EXAMPLES.length, 'examples', out.length, 'bytes'); process.exit(0); }

@@ -2,7 +2,7 @@ import { readGrunts } from './grunts.js';
 import { encodeWav } from './engine.js';
 import { readModel } from './net.js';
 import { t, num, MB, put, speak } from './words.js';
-import { stored, missing, install, remove, forgetOld, sizeOf, SPEECH, NEEDS, ALL } from './voice-store.js';
+import { stored, missing, install, remove, forgetOld, sizeOf, SPEECH, NEEDS, CHAT, ALL } from './voice-store.js';
 // The villager network. If it cannot be loaded, the page still works with the older voice engine.
 let model = null, grunts = null, singer = null;
 const loading = fetch(new URL('../model/villager.bin', import.meta.url)).then(async (r) => { if (!r.ok) throw new Error(r.status); model = readModel(await r.arrayBuffer()); }).catch((e) => console.warn('Villager network not loaded, using the basic voice.', e));
@@ -166,7 +166,7 @@ $('words').oninput = canSay; $('say').onclick = speakWords;
 $('words').onkeydown = (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !$('say').disabled) { e.preventDefault(); speakWords(); } };
 // Your language is also the page's language.
 const langHint = () => { speak(lang()); $('words').lang = lang(); for (const id of ['hum', 'pitch', 'rasp', 'speed', 'act']) paint(id); showStored(); checkSetup(); };
-for (const r of document.querySelectorAll('[name=lang]')) r.onchange = () => { keep('hrmm-lang', r.value); if (!tape && !live) say(''); langHint(); if (brain() && !live) convert(); };
+for (const r of document.querySelectorAll('[name=lang]')) r.onchange = () => { keep('hrmm-lang', r.value); if (!tape && !live) say(''); langHint(); if (!$('chat').hidden) { leaveChat(); $('log').replaceChildren(); enterChat(); } else { $('log').replaceChildren(); if (brain() && !live) convert(); } };
 async function convert(again = false) {
   if (!input) return;
   const mine = input; if (!await installed(NEEDS[who()], convert) || input !== mine) return;
@@ -257,7 +257,7 @@ async function checkSetup(broke) {
   if (setting || !canKeep) return; const need = (await missing().catch(() => [])).reduce((n, p) => n + p.size, 0), all = sizeOf(ALL); $('setup').hidden = !need; $('setup-track').hidden = true; if (!need) return;
   put($('setup-go'), need < all ? 'Finish installing' : 'Start using the voice changer'); $('setup-go').disabled = false;
   if (broke) put($('setup-note'), broke, { n: MB(need) }); else if (need < all) put($('setup-note'), 'Some parts are missing: {n} left to download.', { n: MB(need) });
-  else put($('setup-note'), 'Downloads everything once ({n}): both villagers, typed words, English and French. Wi-Fi is best.', { n: MB(need) });
+  else put($('setup-note'), 'Downloads everything once ({n}): both villagers, typed words, the chat, English and French. Wi-Fi is best.', { n: MB(need) });
 }
 $('setup-go').onclick = () => (setting ??= (async () => {
   $('setup-go').disabled = true; put($('setup-go'), 'Installing…'); $('setup-track').hidden = false; let broke = null; say(waiting ? t('Saved. He starts by himself when everything is installed.') : '');
@@ -292,17 +292,69 @@ if (keep('hrmm-who') === 'goofy') document.querySelector('[value=goofy]').checke
 if (keep('hrmm-lang') === 'fr') document.querySelector('[value=fr]').checked = true;
 earHint(); langHint(); canSay(); appNote();
 
-const tabs = ['studio', 'live'];
+// --- chat ---------------------------------------------------------------------
+// You write, he answers with his own voice. All of it runs here, except a search in the wiki.
+let clerk = null, asked = 0, speaker = null, thinking = false;
+const bagOf = () => { try { return JSON.parse(keep('hrmm-bag')); } catch { return null; } };
+let named = null; const names = import('./chat.js').then((m) => { named = m.count; }).catch(() => {});
+function hush() { asked++; thinking = false; if (!speaker) return; const s = speaker; speaker = null; for (const n of s.on) { n.onended = null; n.stop(); } s.ctx.close(); face = REST; }
+function leaveChat() { hush(); clerk?.terminate(); clerk = null; $('offer').hidden = true; }
+function bubble(who, text, more) { const li = document.createElement('li'); li.className = who; li.lang = lang(); li.textContent = text; if (more) li.append(more); $('log').append(li); while ($('log').children.length > 60) $('log').firstChild.remove(); $('log').scrollTop = 1e6; return li; }
+function chips(list) { $('chips').replaceChildren(...list.map((s) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = s; b.onclick = () => ask(s); return b; })); }
+function showBag(bag) { const b = bag ?? bagOf() ?? { emerald: 10, wheat: 60, stick: 64, coal: 30, paper: 48 }; if (named) $('bag-list').replaceChildren(...Object.entries(b).map(([k, n]) => { const li = document.createElement('li'); li.textContent = named(n, k, lang() === 'fr'); return li; })); }
+function showOffer(o) { $('offer').hidden = !o; if (!o || !named) return; const fr = lang() === 'fr'; $('offer-take').textContent = named(...o.take, fr); $('offer-give').textContent = named(...o.give, fr); }
+function hear(part, id) { // his sentences come one by one and are lined up
+  if (id !== asked) return; const s = speaker ??= { ctx: new AudioContext(), on: new Set(), end: 0 }, buf = s.ctx.createBuffer(1, part.x.length, part.sr), n = s.ctx.createBufferSource(); buf.copyToChannel(part.x, 0); n.buffer = buf; n.connect(s.ctx.destination); s.ctx.resume();
+  const from = Math.max(s.end, s.ctx.currentTime + 0.05), k = part.track; s.end = from + buf.duration; s.on.add(n); n.start(from); n.onended = () => { s.on.delete(n); if (!s.on.size) face = REST; };
+  (function tick() { if (speaker !== s || s.ctx.currentTime >= from + buf.duration) return; const at = s.ctx.currentTime - from; if (at >= 0) { const i = Math.min(k.f0.length - 1, Math.floor(at / k.step)); face = { level: k.level[i], mouth: k.mouth[i], f0: k.f0[i] }; } requestAnimationFrame(tick); })();
+}
+async function openShop() {
+  if (clerk) return clerk; await Promise.all([loading, loadingVoice, names]); if (clerk || $('chat').hidden) return clerk; if (!model || !singer) { say(t('A part of this page did not load. Check your connection and reload the page.'), true); return null; }
+  const w = clerk = new Worker(new URL('./studio-worker.js', import.meta.url), { type: 'module' }); say(t('He is walking to the counter…'));
+  const broke = () => { if (clerk !== w) return; leaveChat(); say(t('He could not answer here. Close other tabs and apps, then try again.'), true); }; w.onerror = broke;
+  w.onmessage = ({ data: d }) => {
+    if (d.failed) return broke(); if (d.awake) { if (!thinking) say(''); return; } if (d.stage || d.id !== asked) return;
+    if (d.reply) { thinking = false; say(''); document.querySelector('#log .wait')?.remove(); bubble('him', d.reply.say); chips(d.reply.chips); showOffer(d.offer); keep('hrmm-bag', JSON.stringify(d.bag)); showBag(d.bag); if (d.reply.traded) scene?.cheer(); if (d.reply.search) lookUp(d.reply.search, d.id); }
+    if (d.part) hear(d.part, d.id);
+  };
+  w.postMessage({ chat: 'wake', lang: lang(), model, singer, bag: bagOf() }); return w;
+}
+const chatVoice = () => { const { pitch, rasp } = voice(); return { pitch, rasp }; };
+async function ask(text) {
+  text = text.trim(); if (!text || !clerk && !await installed(CHAT[lang()], () => { if (!$('chat').hidden) ask(text); })) return;
+  hush(); const id = asked; speaker = { ctx: new AudioContext(), on: new Set(), end: 0 }; document.querySelector('#log .wait')?.remove(); bubble('you', text); chips([]); thinking = true; bubble('him wait', '…'); // the sound is opened here, while your press still counts
+  const w = await openShop(); if (!w || id !== asked) return; w.postMessage({ chat: 'ask', ask: text, id, lang: lang(), voice: chatVoice() });
+}
+async function lookUp(what, id) { // only when you ask him to
+  const fr = lang() === 'fr', home = `https://${fr ? 'fr.' : ''}minecraft.wiki`; let page = null, bad = false;
+  try {
+    const q = new URLSearchParams({ action: 'query', format: 'json', origin: '*', generator: 'search', gsrsearch: what, gsrlimit: '1', prop: 'extracts|info', inprop: 'url', exintro: '1', explaintext: '1' }), r = await fetch(`${home}/api.php?${q}`, { signal: AbortSignal.timeout(12000), credentials: 'omit', referrerPolicy: 'no-referrer' }); if (!r.ok) throw new Error(r.status);
+    page = Object.values((await r.json()).query?.pages ?? {})[0];
+  } catch (e) { console.warn('The wiki did not answer.', e); bad = true; }
+  if (id !== asked) return; const intro = (page?.extract ?? '').replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ').trim(), some = (intro.match(/[^.!?]+[.!?]+(?=\s|$)/g) ?? []).reduce((a, s) => (a.length + s.length < 260 || !a ? a + s : a), '').trim().slice(0, 400);
+  const text = bad ? t('The book is closed. Is the internet gone?') : some ? `${t('The book says:')} ${some}` : t('The book says nothing about that. Hrmm. Try another word.');
+  let from = null; if (some && !bad) { from = document.createElement('a'); from.href = new URL(page.fullurl, home).href; from.target = '_blank'; from.rel = 'noopener'; from.textContent = `${page.title}, Minecraft Wiki (CC BY-NC-SA)`; if (!/^https:\/\/(fr\.)?minecraft\.wiki\//.test(from.href)) from = null; }
+  bubble('him', text, from); clerk?.postMessage({ chat: 'read', read: text, id, lang: lang(), voice: chatVoice() });
+}
+$('ask').onsubmit = (e) => { e.preventDefault(); const v = $('ask-text').value; if (!v.trim()) return; $('ask-text').value = ''; ask(v); };
+$('bag-reset').onclick = () => { try { localStorage.removeItem('hrmm-bag'); } catch { /* private window */ } leaveChat(); showBag(); openShop(); };
+async function enterChat() {
+  await names; showBag(); if (!$('log').children.length) { bubble('him', t('Hrmm! A customer! Buying or selling? You can also ask me about Minecraft.')); chips([t('Show me your trades'), t('What do you buy?'), t('How do I find diamonds?')]); }
+  if (canKeep && !(await missing(CHAT[lang()]).catch(() => [])).length && !$('chat').hidden) openShop();
+}
+
+const tabs = ['studio', 'live', 'chat'];
 const sky = (to) => { document.documentElement.dataset.mode = to; document.querySelector('[name=theme-color]').content = getComputedStyle(document.documentElement).backgroundColor; };
 const how = (to) => { for (const r of document.querySelectorAll('[name=how]')) { r.checked = r.value === to; $(`how-${r.value}`).hidden = r.value !== to; } };
 for (const r of document.querySelectorAll('[name=how]')) r.onchange = () => { stopRec(); how(r.value); };
 function show(to) {
-  stopLive(); stopRec(); stopPlay(); if (!busy) say(''); sky(to); scene?.dusk(to === 'studio'); $('extra').hidden = to !== 'studio';
+  stopLive(); stopRec(); stopPlay(); leaveChat(); if (!busy) say(''); sky(to); scene?.dusk(to === 'studio'); $('extra').hidden = to !== 'studio'; $('tune').hidden = to === 'chat';
   for (const k of tabs) { const on = k === to; $(k).hidden = !on; $(`tab-${k}`).setAttribute('aria-selected', on); $(`tab-${k}`).tabIndex = on ? 0 : -1; }
+  if (to === 'chat') enterChat();
 }
 for (const k of tabs) {
   $(`tab-${k}`).onclick = () => { if ($(k).hidden) show(k); };
-  $(`tab-${k}`).onkeydown = (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { const o = tabs.find((x) => x !== k); show(o); $(`tab-${o}`).focus(); } };
+  $(`tab-${k}`).onkeydown = (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { const o = tabs[(tabs.indexOf(k) + (e.key === 'ArrowLeft' ? tabs.length - 1 : 1)) % tabs.length]; show(o); $(`tab-${o}`).focus(); } };
 }
 let over = 0;
 addEventListener('dragover', (e) => { e.preventDefault(); document.body.classList.add('drag'); clearTimeout(over); over = setTimeout(() => document.body.classList.remove('drag'), 200); });
@@ -311,7 +363,7 @@ addEventListener('drop', (e) => { e.preventDefault(); const f = e.dataTransfer.f
 sky('studio');
 
 // --- stage --------------------------------------------------------------------
-const sense = () => ({ level: face.level || 0, mouth: face.mouth || 0, pitch: tone(face.f0) * 2 - 0.9, busy: !!worker });
+const sense = () => ({ level: face.level || 0, mouth: face.mouth || 0, pitch: tone(face.f0) * 2 - 0.9, busy: !!worker || thinking });
 // The page works without 3D; a browser that lacks it just gets the plain sky.
 import('./scene.js').then((m) => { scene = m.startScene($('world'), sense); scene.dusk(!$('studio').hidden); }).catch((e) => console.warn('No 3D scene:', e.message));
 const rib = $('ribbon'), rg = rib.getContext('2d'), past = Array(90).fill(null); let tickAt = 0;
