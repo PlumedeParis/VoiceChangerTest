@@ -88,7 +88,7 @@ $('call').onclick = async () => {
   $('sink').value = cable.value; const usual = all.find((d) => d.kind === 'audioinput' && d.deviceId === 'default') ?? all.find((d) => d.kind === 'audioinput');
   // installing a cable often makes it the default microphone: then pick a real one
   if (CABLE.test($('mic').selectedOptions[0]?.text) || (!$('mic').value && CABLE.test(usual?.label ?? ''))) { const real = [...$('mic').options].find((o) => o.value && !CABLE.test(o.text)); if (!real) return note('Only the cable was found as a microphone. Plug in a real microphone and press again.', true); $('mic').value = real.value; }
-  document.querySelector('[value=headphones]').checked = true; earHint(); await startLive(); if (!live) return note('Could not start. See the message below.', true);
+  document.querySelector('[value=headphones]').checked = true; earHint(); await startLive(); if (!live) return note('Could not start. Read what he says in his bubble.', true);
   note('Connected. You will not hear him here, only the people in your call will.');
 };
 function stopLive() { if (!live) return; $('call-note').textContent = ''; live.close(); live = null; face = REST; put($('go'), 'Start talking'); $('go').classList.remove('on'); say(''); }
@@ -96,7 +96,7 @@ $('go').onclick = () => (live ? stopLive() : startLive());
 const restart = () => { if (live) { stopLive(); startLive(); } };
 $('mic').onchange = restart;
 for (const r of document.querySelectorAll('[name=who]')) r.onchange = () => { keep('hrmm-who', r.value); convert(); };
-const who = () => document.querySelector('[name=who]:checked').value, whoRow = () => { $('who').hidden = $('studio').hidden; };
+const who = () => document.querySelector('[name=who]:checked').value;
 for (const r of document.querySelectorAll('[name=ears]')) r.onchange = () => { keep('hrmm-ears', r.value); earHint(); restart(); };
 $('sink').onchange = () => live?.ctx.setSinkId($('sink').value).catch(() => say(t('Could not use that output.'), true));
 
@@ -133,7 +133,7 @@ $('rec').onclick = () => (tape ? stopRec() : record());
 $('open').onclick = () => { wake(); $('file').click(); };
 $('file').onchange = () => { const f = $('file').files[0]; $('file').value = ''; if (f) openFile(f); };
 async function openFile(f) {
-  stopRec(false); say(t('Opening {n}…', { n: f.name }));
+  stopRec(false); how('file'); say(t('Opening {n}…', { n: f.name }));
   try {
     const b = await new OfflineAudioContext(1, 1, SR).decodeAudioData(await f.arrayBuffer());
     const n = Math.min(b.length, MAX * SR), x = new Float32Array(n);
@@ -145,7 +145,7 @@ function load(x, sr, name) {
   let pk = 0; for (const v of x) pk = Math.max(pk, Math.abs(v));
   if (x.length < sr * 0.2 || pk < 0.003) return say(t('Nothing was heard in that clip. Check the microphone and try again.'), true);
   for (let i = 0; i < x.length; i++) x[i] *= 0.7 / pk;
-  input = { x, sr, id: ++clips }; take = name; $('trade').hidden = false; draw($('w-in'), input); convert();
+  input = { x, sr, id: ++clips }; take = name; $('trade').hidden = false; if (innerWidth <= 900) $('trade').scrollIntoView({ block: 'nearest' }); draw($('w-in'), input); convert();
 }
 // Typed words: a plain voice says them first, and that clip goes through the same steps as a recording.
 const lang = () => document.querySelector('[name=lang]:checked').value;
@@ -164,7 +164,7 @@ $('words').oninput = canSay; $('say').onclick = speakWords;
 $('words').onkeydown = (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !$('say').disabled) { e.preventDefault(); speakWords(); } };
 // Your language is also the page's language.
 const langHint = () => { speak(lang()); $('words').lang = lang(); for (const id of ['hum', 'pitch', 'rasp', 'speed', 'act']) paint(id); showStored(); checkSetup(); };
-for (const r of document.querySelectorAll('[name=lang]')) r.onchange = () => { keep('hrmm-lang', r.value); if (!tape) say(''); langHint(); if (brain()) convert(); };
+for (const r of document.querySelectorAll('[name=lang]')) r.onchange = () => { keep('hrmm-lang', r.value); if (!tape && !live) say(''); langHint(); if (brain() && !live) convert(); };
 async function convert(again = false) {
   if (!input) return;
   const mine = input; if (!await installed(NEEDS[who()], convert) || input !== mine) return;
@@ -179,26 +179,30 @@ async function convert(again = false) {
   };
   worker.postMessage({ clip: input.id, audio: input.x, sr: input.sr, opts: { ...voice(), drawl: 1 / $('speed').value, act: +$('act').value, lang: lang(), who: who(), chatter: $('chatter').checked }, model: brain(), grunts: (who() === 'goofy' && goofyGrunts) || grunts });
 }
-// Your clip shows loudness; the villager's shows his tune, block by block.
+// Your clip shows loudness; the villager's shows his tune, bar by bar.
 function draw(c, clip, head = 0) {
-  const g = c.getContext('2d'), B = 8, n = c.width / B; g.clearRect(0, 0, c.width, c.height); if (!clip) return;
+  const g = c.getContext('2d'), B = 12, n = c.width / B, H = c.height; g.clearRect(0, 0, c.width, H); if (!clip) return;
+  const css = getComputedStyle(c), ink = css.getPropertyValue('color'), rest = getComputedStyle(clip.track ? $('save') : $('bar')).backgroundColor;
   for (let i = 0; i < n; i++) {
-    const past = i / n < head;
+    g.globalAlpha = clip.track ? 1 : 0.55; g.fillStyle = i / n < head ? ink : rest;
     if (clip.track) {
       const { f0, level } = clip.track, a = Math.floor(i * f0.length / n), b = Math.max(a + 1, Math.floor((i + 1) * f0.length / n)); let l = 0, f = 0;
       for (let j = a; j < b; j++) if (level[j] > l) { l = level[j]; f = f0[j]; }
-      block(g, i * B, f, l, c.height, B, past ? '#ffd84a' : '#8cf03c');
+      block(g, i * B, f, l, H, B);
     } else {
       let p = 0; const a = Math.floor(i * clip.x.length / n), b = Math.floor((i + 1) * clip.x.length / n); for (let j = a; j < b; j += 4) p = Math.max(p, Math.abs(clip.x[j]));
-      const h = Math.max(1, Math.round(p * 10)) * 4; g.fillStyle = past ? '#ffd84a' : '#d9c4a8'; g.fillRect(i * B + 1, c.height / 2 - h, B - 2, h * 2);
+      bar(g, i * B, H / 2, Math.max(8, p / 0.7 * H * 0.95), B);
     }
   }
+  g.globalAlpha = 1;
 }
+function bar(g, x, y, h, B) { const w = B * 0.62; g.beginPath(); if (g.roundRect) g.roundRect(x + (B - w) / 2, y - h / 2, w, h, w / 2); else g.rect(x + (B - w) / 2, y - h / 2, w, h); g.fill(); }
 const tone = (f) => Math.max(0, Math.min(1, Math.log2((f || 103) / 65) / 3.3));
-function block(g, x, f0, level, H, B, colour) {
-  if (level < 0.05) { g.fillStyle = '#ffffff22'; g.fillRect(x + 1, H - 6, B - 2, 4); return; }
-  const y = Math.round((1 - tone(f0)) * (H - 40) / 4) * 4 + 16, h = 4 + Math.round(level * 5) * 4; g.fillStyle = colour; g.fillRect(x + 1, y - h / 2, B - 2, h); g.fillStyle = '#0004'; g.fillRect(x + 1, y + h / 2 - 3, B - 2, 3);
+function block(g, x, f0, level, H, B) { // height on the page: his pitch; length: how loud
+  if (level < 0.05) { const a = g.globalAlpha; g.globalAlpha = a * 0.3; bar(g, x, H / 2, B * 0.62, B); g.globalAlpha = a; return; }
+  const h = H * (0.12 + 0.4 * Math.min(1, level)); bar(g, x, Math.max(h / 2, Math.min(H - h / 2, (1.12 - tone(f0) * 1.05) * H)), h, B);
 }
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { draw($('w-in'), input); draw($('w-out'), output); });
 function stopPlay() {
   if (!player) return; const p = player; player = null; p.src.onended = null; p.src.stop(); p.ctx.close(); p.btn.classList.remove('on'); draw(p.canvas, p.clip); face = REST;
 }
@@ -234,6 +238,8 @@ function paint(id) { const e = $(id); e.style.setProperty('--v', `${(e.value - e
 const send = () => live?.node.port.postMessage(voice());
 for (const id of ['hum', 'pitch', 'rasp', 'speed', 'act']) { $(id).oninput = () => { paint(id); send(); }; $(id).onchange = () => convert(); }
 $('chatter').onchange = () => convert();
+const normal = () => { for (const k in VOICE) $(k).value = VOICE[k]; $('speed').value = $('act').value = 1; $('chatter').checked = false; for (const k of ['hum', 'pitch', 'rasp', 'speed', 'act']) paint(k); };
+$('reset').onclick = () => { normal(); send(); convert(); };
 
 // --- the downloaded AI --------------------------------------------------------
 // One button fetches everything. The page looks for missing parts at every visit and offers to finish.
@@ -263,25 +269,27 @@ async function showStored() {
 $('ai-delete').onclick = async () => {
   if (!confirm(t('Delete the AI from this device? Using Studio again will download {n}.', { n: MB(sizeOf(ALL)) }))) return;
   const working = !!worker; dismiss(); worker?.terminate(); worker = null; $('bar').style.width = 0; $('ai-delete').disabled = true;
-  const left = await remove().catch(() => -1); await showStored(); checkSetup(); $('ai-check').hidden = false; $('ai-check').open = true;
+  const left = await remove().catch(() => -1); await showStored(); checkSetup(); $('ai').open = true; $('ai-check').hidden = false; $('ai-check').open = true;
   put($('ai-result'), left === 0 ? 'Deleted. The page looked again and found none of it left.' : 'Some of it could not be deleted. Close other tabs of this site and try again.'); $('ai-result').classList.toggle('bad', left !== 0);
   if (working) say(t('Stopped, because the AI was deleted.'));
 };
 $('ai-site').textContent = location.hostname; forgetOld().catch(() => {});
 
 function keep(k, v) { try { return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v); } catch { return null; } }
-for (const k in VOICE) { $(k).value = VOICE[k]; paint(k); } paint('speed'); paint('act');
+normal(); $('tune').open = innerWidth > 900;
 
 if (keep('hrmm-ears') === 'headphones') document.querySelector('[value=headphones]').checked = true;
 if (keep('hrmm-who') === 'goofy') document.querySelector('[value=goofy]').checked = true;
 if (keep('hrmm-lang') === 'fr') document.querySelector('[value=fr]').checked = true;
-earHint(); whoRow(); langHint(); canSay();
+earHint(); langHint(); canSay();
 
 const tabs = ['studio', 'live'];
+const sky = (to) => { document.documentElement.dataset.mode = to; document.querySelector('[name=theme-color]').content = getComputedStyle(document.documentElement).backgroundColor; };
+const how = (to) => { for (const r of document.querySelectorAll('[name=how]')) { r.checked = r.value === to; $(`how-${r.value}`).hidden = r.value !== to; } };
+for (const r of document.querySelectorAll('[name=how]')) r.onchange = () => { stopRec(); how(r.value); };
 function show(to) {
-  stopLive(); stopRec(); stopPlay(); if (!busy) say(''); scene?.dusk(to === 'studio'); $('extra').hidden = to !== 'studio';
+  stopLive(); stopRec(); stopPlay(); if (!busy) say(''); sky(to); scene?.dusk(to === 'studio'); $('extra').hidden = to !== 'studio';
   for (const k of tabs) { const on = k === to; $(k).hidden = !on; $(`tab-${k}`).setAttribute('aria-selected', on); $(`tab-${k}`).tabIndex = on ? 0 : -1; }
-  whoRow();
 }
 for (const k of tabs) {
   $(`tab-${k}`).onclick = () => { if ($(k).hidden) show(k); };
@@ -291,6 +299,8 @@ let over = 0;
 addEventListener('dragover', (e) => { e.preventDefault(); document.body.classList.add('drag'); clearTimeout(over); over = setTimeout(() => document.body.classList.remove('drag'), 200); });
 addEventListener('drop', (e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) { if ($('studio').hidden) show('studio'); openFile(f); } });
 
+sky('studio');
+
 // --- stage --------------------------------------------------------------------
 const sense = () => ({ level: face.level || 0, mouth: face.mouth || 0, pitch: tone(face.f0) * 2 - 0.9, busy: !!worker });
 // The page works without 3D; a browser that lacks it just gets the plain sky.
@@ -299,5 +309,5 @@ const rib = $('ribbon'), rg = rib.getContext('2d'), past = Array(90).fill(null);
 (function roll(now) {
   requestAnimationFrame(roll); if (now - tickAt < 33) return; tickAt = now;
   past.push(face.level > 0.05 ? { ...face } : null); past.shift(); rg.clearRect(0, 0, rib.width, rib.height);
-  if (past.some(Boolean)) past.forEach((f, i) => { if (f) { rg.globalAlpha = 0.25 + 0.75 * i / 90; block(rg, i * 8, f.f0, f.level, rib.height, 8, '#ffffff'); rg.globalAlpha = 1; } });
+  if (past.some(Boolean)) past.forEach((f, i) => { if (f) { rg.globalAlpha = 0.25 + 0.75 * i / 90; rg.fillStyle = '#fff'; block(rg, i * 8, f.f0, f.level, rib.height, 8); rg.globalAlpha = 1; } });
 })(0);

@@ -3,40 +3,55 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#1b1310">
+<meta name="theme-color" content="#ffdcc7">
+<link rel="preload" href="fonts/rubik-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <title>Hrmm: villager voice changer</title>
 <meta name="description" content="Talk like a Minecraft villager, live or as a finished recording. Runs in your browser.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 10' shape-rendering='crispEdges'><path fill='%23bd8b72' d='M0 0h8v10H0z'/><path fill='%23412c23' d='M1 3h6v1H1z'/><path fill='%23fff' d='M1 4h1v1H1zM6 4h1v1H6z'/><path fill='%23127a2c' d='M2 4h1v1H2zM5 4h1v1H5z'/><path fill='%239c6a54' d='M3 5h2v4H3z'/></svg>">
-<link rel="stylesheet" href="style.css?v=0.18.1">
+<link rel="stylesheet" href="style.css?v=0.19.0">
 </head>
 <body>
-<span id="version">v0.18.1</span>
-<div id="stage">
-  <canvas id="world" role="img" aria-label="A villager in a blocky village, moving along with your voice"></canvas>
+<header>
   <h1>Hrmm</h1>
-  <canvas id="ribbon" width="720" height="120" aria-hidden="true"></canvas>
+  <div id="lang" class="seg small" role="radiogroup" aria-label="Which language do you speak or type?">
+    <label><input type="radio" name="lang" value="en" checked><span>English</span></label>
+    <label lang="fr"><input type="radio" name="lang" value="fr"><span>Français</span></label>
+  </div>
+  <span id="version">v0.19.0</span>
+</header>
+
+<div id="stage">
+  <div id="frame">
+    <canvas id="world" role="img" aria-label="A villager in a blocky village, moving along with your voice"></canvas>
+    <canvas id="ribbon" width="720" height="120" aria-hidden="true"></canvas>
+    <p id="status" role="status"></p>
+  </div>
 </div>
 
 <main>
   <section id="setup" aria-label="Installing" hidden>
-    <button id="setup-go" class="big">Start using the voice changer</button>
+    <h2>Talk like a villager</h2>
+    <p id="setup-note" role="status"></p>
     <div id="setup-track" hidden><i></i></div>
-    <p class="hint" id="setup-note" role="status"></p>
+    <button id="setup-go">Start using the voice changer</button>
   </section>
-  <div class="tabs" role="tablist" aria-label="Mode">
-    <button role="tab" id="tab-studio" aria-controls="studio" aria-selected="true">Studio</button>
-    <button role="tab" id="tab-live" aria-controls="live" aria-selected="false" tabindex="-1">Instant</button>
+
+  <div class="seg tabs" role="tablist" aria-label="Mode">
+    <button role="tab" id="tab-studio" aria-controls="studio" aria-selected="true"><b>Studio</b> <small>Best quality</small></button>
+    <button role="tab" id="tab-live" aria-controls="live" aria-selected="false" tabindex="-1"><b>Instant</b> <small>Live, while you talk</small></button>
   </div>
 
   <section id="live" role="tabpanel" aria-labelledby="tab-live" hidden>
-    <div id="ears" class="pair" role="radiogroup" aria-label="How do you listen?">
-      <label><input type="radio" name="ears" value="speakers" checked> Speakers</label>
-      <label><input type="radio" name="ears" value="headphones"> Headphones</label>
+    <div class="card">
+      <div id="ears" class="seg" role="radiogroup" aria-label="How do you listen?">
+        <label><input type="radio" name="ears" value="speakers" checked><span>Speakers</span></label>
+        <label><input type="radio" name="ears" value="headphones"><span>Headphones</span></label>
+      </div>
+      <button id="go" class="round">Start talking</button>
+      <p class="hint" id="earhint"></p>
+      <p class="hint" id="livelang"><b>English only for now.</b> <span lang="fr">En français, utilise Studio.</span></p>
     </div>
-    <button id="go" class="big">Start talking</button>
-    <p class="hint" id="earhint"></p>
-    <p class="hint" id="livelang"><b>English only for now.</b> <span lang="fr">En français, utilise Studio.</span></p>
-    <details id="calls">
+    <details id="calls" class="card">
       <summary>Use him in calls and games</summary>
       <div id="calls-pc">
         <p class="hint">A free "virtual cable" carries his voice from this page to Discord, a game or any call app on your computer.</p>
@@ -45,12 +60,12 @@
           <li>Press the button. This page finds the cable and starts talking into it.</li>
           <li>In your call app, choose this microphone: <b id="cable-mic">CABLE Output</b>. Turn off its noise removal, which can eat his voice.</li>
         </ol>
-        <button id="call">Connect to calls</button>
+        <button id="call" class="main">Connect to calls</button>
         <p id="call-note" role="status"></p>
       </div>
       <p id="calls-phone" class="hint" hidden>Phones and this browser do not let a website be your microphone in a call. Two things that work: record in Studio and press Share to send him as a voice message, or open this page on a computer in Chrome or Edge.</p>
     </details>
-    <details>
+    <details class="card">
       <summary>Microphone and output</summary>
       <label>Microphone <select id="mic"><option value="">Default</option></select></label>
       <label id="sinkrow">Play through <select id="sink"><option value="">Default</option></select></label>
@@ -58,29 +73,50 @@
   </section>
 
   <section id="studio" role="tabpanel" aria-labelledby="tab-studio">
-    <div id="lang" class="pair" role="radiogroup" aria-label="Which language do you speak or type?">
-      <label><input type="radio" name="lang" value="en" checked> English</label>
-      <label lang="fr"><input type="radio" name="lang" value="fr"> Français</label>
+    <div id="who" role="radiogroup" aria-label="Which villager?">
+      <label><input type="radio" name="who" value="news" checked><svg viewBox="0 0 12 14" shape-rendering="crispEdges" aria-hidden="true"><path fill="#c68f73" d="M1 0h10v12H1z"/><path fill="#a9745b" d="M1 8h10v4H1z"/><path fill="#8a5a45" d="M1 11h10v1H1z"/><path fill="#3b241a" d="M2 4h8v1H2z"/><path fill="#fff" d="M2 5h1v1H2zM9 5h1v1H9z"/><path fill="#127a2c" d="M3 5h1v1H3zM8 5h1v1H8z"/><path fill="#8f5c46" d="M5 5h2v5H5z"/><path fill="#1f2a44" d="M1 12h10v2H1z"/><path fill="#fff" d="M4 12h4v2H4z"/><path fill="#c8322b" d="M5.5 12h1v2h-1z"/></svg><span><b>Newsreader</b> <small>Clear and dramatic</small></span></label>
+      <label><input type="radio" name="who" value="goofy"><svg viewBox="0 0 12 14" shape-rendering="crispEdges" aria-hidden="true"><path fill="#c68f73" d="M1 0h10v12H1z"/><path fill="#a9745b" d="M1 8h10v4H1z"/><path fill="#8a5a45" d="M1 11h10v1H1z"/><path fill="#3b241a" d="M2 2h3v1H2zM7 4h3v1H7z"/><path fill="#fff" d="M2 4h2v2H2zM8 5h2v1H8z"/><path fill="#127a2c" d="M3 5h1v1H3zM8 5h1v1H8z"/><path fill="#8f5c46" d="M5 5h2v5H5z"/><path fill="#3b241a" d="M3 10h6v1H3z"/><path fill="#e8626b" d="M7 10h2v2H7z"/><path fill="#7a4a33" d="M1 12h10v2H1z"/></svg><span><b>Goofy villager</b> <small>Silly, through the nose</small></span></label>
     </div>
-    <div class="row">
-      <button id="rec" class="big">Record</button>
-      <button id="open">Open a file</button>
-      <input type="file" id="file" accept="audio/*,video/*" aria-label="Audio file" hidden>
+    <div class="card">
+      <div id="how" class="seg" role="radiogroup" aria-label="How do you want to give him words?">
+        <label><input type="radio" name="how" value="rec" checked><span>Voice</span></label>
+        <label><input type="radio" name="how" value="type"><span>Text</span></label>
+        <label><input type="radio" name="how" value="file"><span>File</span></label>
+      </div>
+      <div id="how-rec"><button id="rec" class="round">Record</button><p class="hint">Talk, then press again to stop. He answers with the same words.</p></div>
+      <div id="how-type" hidden>
+        <textarea id="words" rows="4" maxlength="600" aria-label="Words for him to say" placeholder="Type what he should say"></textarea>
+        <button id="say" class="main" disabled>Say it</button>
+      </div>
+      <div id="how-file" hidden>
+        <button id="open">Choose a sound or video</button>
+        <p class="hint">On a computer, you can also drop it anywhere on this page.</p>
+        <input type="file" id="file" accept="audio/*,video/*" aria-label="Audio file" hidden>
+      </div>
     </div>
-    <p class="hint" id="drop">He hears the whole clip before answering, so his timing and tune are better. You can also drop a file here.</p>
-    <div id="type">
-      <textarea id="words" rows="2" maxlength="600" aria-label="Words for him to say" placeholder="Or type what he should say"></textarea>
-      <button id="say" disabled>Say it</button>
+    <div id="trade" class="card" hidden>
+      <div class="slot out"><button id="play-out" class="play" aria-label="Play the villager" disabled></button><div><b>Villager</b><canvas id="w-out" width="960" height="192"></canvas></div><i id="bar"></i></div>
+      <div class="slot"><button id="play-in" class="play" aria-label="Play your recording"></button><div><b>You</b><canvas id="w-in" width="960" height="96"></canvas></div></div>
+      <div class="row"><button id="save" class="main" disabled>Download WAV</button><button id="share" disabled hidden>Share</button></div>
     </div>
-    <div id="trade" hidden>
-      <div class="slot"><button id="play-in" class="play" aria-label="Play your recording"></button><canvas id="w-in" width="640" height="72"></canvas></div>
-      <div class="slot out"><button id="play-out" class="play" aria-label="Play the villager" disabled></button><canvas id="w-out" width="640" height="112"></canvas><i id="bar"></i></div>
-      <div class="row"><button id="save" class="big emerald" disabled>Download WAV</button><button id="share" disabled hidden>Share</button></div>
+  </section>
+
+  <details id="tune" class="card">
+    <summary>Change his voice</summary>
+    <label for="hum">Hrmm <output></output></label><input type="range" id="hum" min="0" max="1" step="0.01">
+    <label for="pitch">Pitch <output></output></label><input type="range" id="pitch" min="-7" max="12" step="0.5">
+    <label for="rasp">Grumble <output></output></label><input type="range" id="rasp" min="0" max="2" step="0.05">
+    <div id="extra">
+      <label for="act">Acting <output></output></label><input type="range" id="act" min="0" max="1.6" step="0.05" value="1">
+      <label for="speed">Speed <output></output></label><input type="range" id="speed" min="0.7" max="1.5" step="0.05" value="1">
+      <label class="check"><input type="checkbox" id="chatter"> Grunt in long pauses</label>
     </div>
-    <div class="row" id="ai">
-      <span id="ai-size">On this device: checking…</span>
-      <button id="ai-delete" disabled>Delete AI</button>
-    </div>
+    <button id="reset">Back to normal</button>
+  </details>
+
+  <details id="ai" class="card">
+    <summary>Storage</summary>
+    <div class="row"><span id="ai-size">On this device: checking…</span><button id="ai-delete" disabled>Delete AI</button></div>
     <details id="ai-check" hidden>
       <summary>How to check it is gone</summary>
       <p id="ai-result" role="status"></p>
@@ -90,26 +126,9 @@
       </ol>
       <p class="hint">A few small things stay, like your settings. To remove those too, delete the site's data on that same screen.</p>
     </details>
-  </section>
-  <p id="status" role="status"></p>
-
-  <h2>His voice</h2>
-  <div class="tune">
-    <div id="who" class="pair" role="radiogroup" aria-label="Which villager?">
-      <label><input type="radio" name="who" value="news" checked> Newsreader</label>
-      <label><input type="radio" name="who" value="goofy"> Goofy villager</label>
-    </div>
-    <label for="hum">Hrmm <output></output></label><input type="range" id="hum" min="0" max="1" step="0.01">
-    <label for="pitch">Pitch <output></output></label><input type="range" id="pitch" min="-7" max="12" step="0.5">
-    <label for="rasp">Grumble <output></output></label><input type="range" id="rasp" min="0" max="2" step="0.05">
-    <div id="extra">
-      <div id="acting"><label for="act">Acting <output></output></label><input type="range" id="act" min="0" max="1.6" step="0.05" value="1"></div>
-      <label for="speed">Speed <output></output></label><input type="range" id="speed" min="0.7" max="1.5" step="0.05" value="1">
-      <label class="check"><input type="checkbox" id="chatter"> Grunt in long pauses</label>
-    </div>
-  </div>
+  </details>
   <footer>Your voice never leaves this browser. Fan project: not an official Minecraft product, not approved by or associated with Mojang or Microsoft.</footer>
 </main>
-<script type="module" src="js/app.js?v=0.18.1"></script>
+<script type="module" src="js/app.js?v=0.19.0"></script>
 </body>
 </html>

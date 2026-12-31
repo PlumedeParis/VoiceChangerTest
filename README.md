@@ -70,6 +70,6 @@ Only numbers are stored. No recordings, game audio or game artwork are included.
 
 **Typed words** (`js/say.js`) are read by a small speech model (39 MB, fetched only when first used), and that clip then goes through the same steps as a recording. If you publish the result, say that the voice is computer-made; the model's licence asks for it.
 
-`npm test` runs the engine tests. Third party: Three.js (MIT, `vendor/`), ONNX Runtime Web (MIT, `vendor/ort/`), ContentVec via `lengyue233/content-vec-best` (`model/studio/content.*`), Supertonic 2 by Supertone Inc. (OpenRAIL-M, `model/studio/say-*`, changed: weights stored in 8 bits; licence and use restrictions in `model/studio/SPEECH-LICENSE.txt`), Pixelify Sans (OFL, `fonts/`).
+`npm test` runs the engine tests. Third party: Three.js (MIT, `vendor/`), ONNX Runtime Web (MIT, `vendor/ort/`), ContentVec via `lengyue233/content-vec-best` (`model/studio/content.*`), Supertonic 2 by Supertone Inc. (OpenRAIL-M, `model/studio/say-*`, changed: weights stored in 8 bits; licence and use restrictions in `model/studio/SPEECH-LICENSE.txt`), Rubik (OFL, `fonts/`).
 
 Fan project. Not an official Minecraft product, not approved by or associated with Mojang or Microsoft.

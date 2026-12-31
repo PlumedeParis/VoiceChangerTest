@@ -130,7 +130,7 @@ export function startScene(canvas, sense) {
   const tmp = new T.Color();
   function frame(now) {
     const dt = Math.min(0.1, (now - last) / 1000), t = now / 1000, s = sense(), quiet = calm.matches; last = now;
-    const w = canvas.clientWidth, h = canvas.clientHeight; const p = innerWidth > 900 ? Math.min(500, w * 0.42) : 0;
+    const w = canvas.clientWidth, h = canvas.clientHeight; const p = 0;
     if (w !== W || h !== H || p !== pad) { W = w; H = h; pad = p; renderer.setSize(w, h, false); cam.aspect = w / h; if (p) cam.setViewOffset(w, h, p / 2, 0, w, h); else cam.clearViewOffset(); cam.updateProjectionMatrix(); }
     const wide = Math.min(1, (w - pad) / h);
     cam.position.set(quiet ? 0.5 : 0.5 + Math.sin(t * 0.15) * 0.25, 1.75, 3.6 + (1 - wide) * 1.1); cam.lookAt(0, 1.5, 0);
