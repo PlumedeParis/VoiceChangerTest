@@ -134,3 +134,12 @@ body.drag #frame { outline: 6px dashed var(--em); outline-offset: 4px; }
 @media (max-width: 380px) { .seg.small label { padding: 4px 8px; font-size: .875rem; } }
 @media (prefers-reduced-motion: no-preference) { html, .card, #stage { transition: background-color .6s; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* the Minecraft pack */
+#moments { display: grid; gap: 14px; } #pack, #pack > .card { margin: 0; } #pack:not([hidden]) { display: grid; gap: 14px; } .moment h3, #pack h2 { margin: 0; } .moment .hint { margin: 2px 0 10px; }
+.moment ul { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 6px; } .moment li { display: flex; align-items: center; gap: 12px; min-height: 48px; } .moment li:not(.hint) { padding: 6px 8px 6px 14px; border-radius: 14px; background: var(--well); } .moment li:has(.play) { padding-left: 6px; }
+.moment li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .moment li button { flex: none; } .moment li:not(:has(.play)) button { padding: 6px 14px; background: none; font-weight: 500; text-decoration: underline; } .moment .off span { text-decoration: line-through; color: var(--soft); }
+.moment .gone { width: 44px; padding: 0; font-size: 1.5rem; line-height: 1; background: none; } #make label { display: block; font-weight: 500; margin-bottom: 6px; } #make .main { width: 100%; margin-top: 12px; } #make .row { margin-top: 10px; } #make .hint { margin: 12px 0; }
+#for-pack:not([hidden]) { display: flex; align-items: center; justify-content: space-between; gap: 12px; } #for-pack p { margin: 0; } #to-pack { width: 100%; margin-top: 10px; } .picks { display: flex; flex-wrap: wrap; gap: 8px; }
+.tabs { grid-auto-columns: auto; } @media (max-width: 520px) { .tabs button { padding-left: 6px; padding-right: 6px; } .tabs b { font-size: 1rem; } }
+.tabs small { display: none; } .tabs { grid-auto-columns: 1fr; } @media (max-width: 520px) { .tabs { grid-auto-columns: auto; } }

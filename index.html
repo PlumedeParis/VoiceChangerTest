@@ -10,7 +10,7 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 10' shape-rendering='crispEdges'><path fill='%23bd8b72' d='M0 0h8v10H0z'/><path fill='%23412c23' d='M1 3h6v1H1z'/><path fill='%23fff' d='M1 4h1v1H1zM6 4h1v1H6z'/><path fill='%23127a2c' d='M2 4h1v1H2zM5 4h1v1H5z'/><path fill='%239c6a54' d='M3 5h2v4H3z'/></svg>">
 <link rel="manifest" href="app.webmanifest">
 <link rel="apple-touch-icon" href="icons/192.png">
-<link rel="stylesheet" href="style.css?v=0.23.0">
+<link rel="stylesheet" href="style.css?v=0.24.0">
 </head>
 <body>
 <header>
@@ -19,7 +19,7 @@
     <label><input type="radio" name="lang" value="en" checked><span>English</span></label>
     <label lang="fr"><input type="radio" name="lang" value="fr"><span>Français</span></label>
   </div>
-  <span id="version">v0.23.0</span>
+  <span id="version">v0.24.0</span>
 </header>
 
 <div id="stage">
@@ -42,6 +42,7 @@
     <button role="tab" id="tab-studio" aria-controls="studio" aria-selected="true"><b>Studio</b> <small>Best quality</small></button>
     <button role="tab" id="tab-live" aria-controls="live" aria-selected="false" tabindex="-1"><b>Instant</b> <small>Live, while you talk</small></button>
     <button role="tab" id="tab-chat" aria-controls="chat" aria-selected="false" tabindex="-1"><b>Chat</b> <small>Trade with him</small></button>
+    <button role="tab" id="tab-pack" aria-controls="pack" aria-selected="false" tabindex="-1"><b>Pack</b> <small>For Minecraft</small></button>
   </div>
 
   <section id="live" role="tabpanel" aria-labelledby="tab-live" hidden>
@@ -97,10 +98,13 @@
         <input type="file" id="file" accept="audio/*,video/*" aria-label="Audio file" hidden>
       </div>
     </div>
+    <div id="for-pack" class="card" hidden><p><span>Sound for your pack:</span> <b id="for-name"></b></p><button id="for-stop">Back to my pack</button></div>
     <div id="trade" class="card" hidden>
       <div class="slot out"><button id="play-out" class="play" aria-label="Play the villager" disabled></button><div><b>Villager</b><canvas id="w-out" width="960" height="192"></canvas></div><i id="bar"></i></div>
       <div class="slot"><button id="play-in" class="play" aria-label="Play your recording"></button><div><b>You</b><canvas id="w-in" width="960" height="96"></canvas></div></div>
       <div class="row"><button id="save" class="main" disabled>Download WAV</button><button id="share" disabled hidden>Share</button></div>
+      <button id="to-pack" disabled>Add to my Minecraft pack</button>
+      <div id="to-which" hidden><p class="hint">When should he say it?</p><div class="picks"></div></div>
     </div>
   </section>
 
@@ -117,6 +121,19 @@
       <button id="bag-reset">Start over with a new bag</button>
     </details>
     <p class="hint">He is a small AI inside your device. He knows trading and Minecraft, and can be wrong. Questions he cannot answer himself, and searches, are sent to the Minecraft Wiki.</p>
+  </section>
+
+  <section id="pack" role="tabpanel" aria-labelledby="tab-pack" hidden>
+    <div class="card"><h2>Your Minecraft pack</h2><p class="hint">Add as many sounds as you want. When there are several, the game picks one at random.</p></div>
+    <div id="moments"></div>
+    <div class="card" id="make">
+      <label for="pack-name">Name of the pack</label><input id="pack-name" type="text" maxlength="40" autocomplete="off" value="My Villager Pack">
+      <button id="pack-go" class="main">Create the pack</button>
+      <div class="row"><button id="pack-share" hidden>Share</button><button id="pack-new">Start over</button></div>
+      <p class="hint">Works in Minecraft Java Edition, from 1.20 to the newest version. Not for Bedrock (phones and consoles).</p>
+      <details id="pack-how"><summary>How to put it in the game</summary><ol><li>In Minecraft, open Options, then Resource Packs, then press "Open Pack Folder".</li><li>Move the .zip file into that folder. Do not unzip it.</li><li>Go back to the game, press the arrow on the pack, then Done.</li></ol></details>
+    </div>
+    <input type="file" id="pack-file" accept="audio/*,video/*,.ogg" aria-label="Sounds for the pack" multiple hidden>
   </section>
 
   <details id="tune" class="card">
@@ -159,6 +176,6 @@
   </details>
   <footer>Your voice never leaves this browser. Fan project: not an official Minecraft product, not approved by or associated with Mojang or Microsoft.</footer>
 </main>
-<script type="module" src="js/app.js?v=0.23.0"></script>
+<script type="module" src="js/app.js?v=0.24.0"></script>
 </body>
 </html>

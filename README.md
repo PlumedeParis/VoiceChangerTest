@@ -74,6 +74,8 @@ Only numbers are stored. No recordings, game audio or game artwork are included.
 
 **How the chat speaks** (`js/chat-voice.js`). His fixed answers were recorded ahead of time in the Studio voice (`training/chat_lines.mjs`), so they start at once. Offers and wiki answers are made on the spot with the Instant voice, and only start when the rest is sure to be ready in time. Noises such as "hrmm", "orgggg" or "grrr" become his real grunts, stretched words ("noooo") get their normal length, and silences longer than 0.16 s are cut.
 
+**The Minecraft pack** (`js/pack.js`). The Pack tab makes a resource pack for Java Edition 1.20 and newer: your own sounds for each moment (talking, trading, yes, no, hurt, dying), and the game's own sounds kept or removed one by one. No game audio is included; kept sounds are only named. Sounds are written as Ogg Vorbis by [wasm-media-encoders](https://github.com/arseneyr/wasm-media-encoders) (MIT), and the unfinished pack stays in the browser.
+
 **The wiki** (`js/wiki.js`). A question he has no answer to is sent to the Minecraft Wiki (English or French). The page reads the best matching articles in full, tables included, and picks the sentence or fact that fits. Each answer links to its page; the text is from the Minecraft Wiki, CC BY-NC-SA.
 
 **Typed words** (`js/say.js`) are read by a small speech model (39 MB, fetched only when first used), and that clip then goes through the same steps as a recording. If you publish the result, say that the voice is computer-made; the model's licence asks for it.
