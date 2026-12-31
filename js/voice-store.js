@@ -1,8 +1,8 @@
 // The full Studio voice on this device: what it is made of, where it is kept, and how to remove it.
-export const STORE = 'hrmm-voice-2', OLD = ['hrmm-voice-1'];
+export const STORE = 'hrmm-voice-3', OLD = ['hrmm-voice-1', 'hrmm-voice-2'];
 // Zipped, in pieces small enough for GitHub: bytes per piece, and bytes once unzipped.
-export const FILES = {content: [25000000, 25000000, 16693672], tune: [11729271], sound: [12231592], memory: [2416409], engine: [3792479],
-  'say-time': [646946], 'say-text': [6238625], 'say-flow': [25000000, 3595773], 'say-sound': [21733160], 'say-style': [33426]};
+export const FILES = {content: [25000000, 23697814], tune: [7602177], sound: [8770313], memory: [2416409], engine: [3792479],
+  'say-time': [646946], 'say-text': [4098165], 'say-flow': [19875173], 'say-sound': [14197971], 'say-style': [33426]};
 export const FULL = {content: 98475251, tune: 16136375, sound: 14429364, memory: 3162120, engine: 14848852,
   'say-time': 796989, 'say-text': 7185496, 'say-flow': 33968066, 'say-sound': 25642643, 'say-style': 304784};
 // What each job needs. The engine is shared, so it is only fetched once.
