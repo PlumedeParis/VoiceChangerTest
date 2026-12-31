@@ -60,13 +60,13 @@ Only numbers are stored. No recordings, game audio or game artwork are included.
 
 **French.** The villager model only learned from English villagers. For French, Studio skips the English sound memory, stays closer to your own melody, acts more gently, and moves his mouth like yours (`shapeMouth` in `js/hd.js`). It needs no extra download.
 
-**Clean goofy.** The clips he learned from had room noise in them. Studio now fades what is left of the room after each word (10 dB quieter), and his grunts were cleaned once.
+**Clean goofy.** Studio fades what is left of the room after each of his words, and his grunts, made with the same voice, were cleaned once.
 
 **Installing.** "Start using the voice changer" fetches every part once (127 MB, `install` in `js/voice-store.js`). Finished parts are kept, a stopped download goes on where it was, also when you come back to the tab, and at every visit the page checks that nothing is missing. If the AI cannot run, Studio says so instead of using a simpler voice.
 
 **Timing.** Acting holds some words longer, and every sentence makes up for it (`perform` in `js/hd.js`), so he takes as long as you did. The Speed slider goes from 0.7 to 1.5 times that.
 
-**Goofy villager.** Studio's second voice, learned from 23 seconds of villager lines in a fan-made resource pack. As far as we know, those lines were made with a voice changer, so they are not anyone's natural voice. If they are yours and you want this removed, open an issue. It starts from the public RVC v2 base model and was trained for 8 minutes; training longer made the words worse. It shares the listening part and only adds `goofy-tune` and `goofy-sound` (17 MB, fetched when picked). It speaks around 165 Hz, has its own honky tone (`WHO` in `js/hd.js`) and its own noises (`model/goofy-grunts.bin`, made by the trained voice). On four English clips about as many words came through as with the newsreader (85% and 86%).
+**Goofy villager.** Studio's second voice (since 0.20.0) is a fan-made RVC v2 villager voice, `villager.zip` from [analogspiderweb/analogspiderweb_RVC](https://huggingface.co/analogspiderweb/analogspiderweb_RVC), listed as OpenRAIL by its uploader; the same file is shared on several other pages. Changed: weights stored in 8 bits. If it is yours and you want it removed, open an issue. It is funnier but harder to understand than the newsreader: a speech recogniser got 62% of the words on eight English clips, against 87% for the goofy voice used before.
 
 **Typed words** (`js/say.js`) are read by a small speech model (39 MB, fetched only when first used), and that clip then goes through the same steps as a recording. If you publish the result, say that the voice is computer-made; the model's licence asks for it.
 
