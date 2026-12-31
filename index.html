@@ -7,10 +7,10 @@
 <title>Hrmm: villager voice changer</title>
 <meta name="description" content="Talk like a Minecraft villager, live or as a finished recording. Runs in your browser.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 10' shape-rendering='crispEdges'><path fill='%23bd8b72' d='M0 0h8v10H0z'/><path fill='%23412c23' d='M1 3h6v1H1z'/><path fill='%23fff' d='M1 4h1v1H1zM6 4h1v1H6z'/><path fill='%23127a2c' d='M2 4h1v1H2zM5 4h1v1H5z'/><path fill='%239c6a54' d='M3 5h2v4H3z'/></svg>">
-<link rel="stylesheet" href="style.css?v=0.10.0">
+<link rel="stylesheet" href="style.css?v=0.11.0">
 </head>
 <body>
-<span id="version">v0.10.0</span>
+<span id="version">v0.11.0</span>
 <div id="stage">
   <canvas id="world" role="img" aria-label="A villager in a blocky village, moving along with your voice"></canvas>
   <h1>Hrmm</h1>
@@ -30,6 +30,7 @@
     </div>
     <button id="go" class="big">Start talking</button>
     <p class="hint" id="earhint"></p>
+    <p class="hint" id="livelang"><b>English only for now.</b> <span lang="fr">En français, utilise Studio.</span></p>
     <details>
       <summary>Microphone and output</summary>
       <label>Microphone <select id="mic"><option value="">Default</option></select></label>
@@ -56,7 +57,7 @@
     <div id="trade" hidden>
       <div class="slot"><button id="play-in" class="play" aria-label="Play your recording"></button><canvas id="w-in" width="640" height="72"></canvas></div>
       <div class="slot out"><button id="play-out" class="play" aria-label="Play the villager" disabled></button><canvas id="w-out" width="640" height="112"></canvas><i id="bar"></i></div>
-      <button id="save" class="big emerald" disabled>Download WAV</button>
+      <div class="row"><button id="save" class="big emerald" disabled>Download WAV</button><button id="share" disabled hidden>Share</button></div>
     </div>
     <div class="row" id="ai">
       <span id="ai-size">On this device: checking…</span>
@@ -92,6 +93,6 @@
   </div>
   <footer>Your voice never leaves this browser. Fan project: not an official Minecraft product, not approved by or associated with Mojang or Microsoft.</footer>
 </main>
-<script type="module" src="js/app.js?v=0.10.0"></script>
+<script type="module" src="js/app.js?v=0.11.0"></script>
 </body>
 </html>

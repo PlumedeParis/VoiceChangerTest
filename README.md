@@ -33,7 +33,7 @@ On speakers it never heard (English and French) it kept 83% of the words, and 67
 
 ### Studio's full voice
 
-Studio does not use the small network's sound. It runs the large model itself in the browser (`js/hd.js`, `model/studio/`, 98 MB with its engine, fetched once; "Delete AI" removes it from the device): clean the recording, work out what was said, pull it toward sounds the villagers really made, act it (long words swell and are held, punchy ones drop, questions rise, with the total swing kept at a real newsreader's), speak it, then match his tone. On two test clips the melody came out at 305 Hz moving 0.49 semitones per 10 ms; a real newsreader line measured 321 Hz and 0.47. The speech recogniser got 89% and 100% of the words. The numbers inside are stored in 8 bits or fewer and zipped, which halves the download. If it cannot load, Studio falls back to the small network.
+Studio does not use the small network's sound. It runs the large model itself in the browser (`js/hd.js`, `model/studio/`, 97 MB with its engine, fetched once; "Delete AI" removes it from the device): clean the recording, work out what was said, pull it toward sounds the villagers really made, act it (long words swell and are held, punchy ones drop, questions rise, with the total swing kept at a real newsreader's), speak it, then match his tone. On two test clips the melody came out at 305 Hz moving 0.49 semitones per 10 ms; a real newsreader line measured 321 Hz and 0.47. The speech recogniser got 89% and 100% of the words. The numbers inside are stored in 8 bits or fewer and zipped, which halves the download. If it cannot load, Studio falls back to the small network.
 
 `sw.js` adds two headers GitHub Pages cannot send, so the browser may use several processor cores.
 
@@ -47,6 +47,8 @@ Studio does not use the small network's sound. It runs the large model itself in
 `js/echo.js` cancels the echo when you use speakers. The villager says hello first; from how that returns to the microphone it learns the room, and it turns him down if the speakers would drown you out.
 
 Only numbers are stored. No recordings, game audio or game artwork are included.
+
+**Speed.** Most of the work is the part that makes the sound, so it has its own engine: `engine/mouth.c`, compiled to `js/mouth*.wasm` by `python3 engine/build.py` (needs clang and wasm-ld). Long convolutions go through short Fourier blocks, which give the same numbers with far fewer multiplications, and pieces of the clip are shared between processor cores. While you record, the models are already being opened, and moving a slider reuses what was understood before.
 
 **French.** The villager model only learned from English villagers. For French, Studio skips the English sound memory, stays closer to your own melody, acts more gently, and moves his mouth like yours (`shapeMouth` in `js/hd.js`). It needs no extra download.
 

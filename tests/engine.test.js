@@ -5,7 +5,7 @@ import { Analyzer, LiveEngine, renderStudio, encodeWav, N } from '../js/engine.j
 import { AiEngine, renderAi } from '../js/ai.js';
 import { tidy, sentences } from '../js/say.js';
 import { FILES, place } from '../js/voice-store.js';
-import { sing, perform, meet, shapeMouth } from '../js/hd.js';
+import { sing, perform, meet, shapeMouth, pieces } from '../js/hd.js';
 import { readModel } from '../js/net.js';
 const SR = 48000;
 const bin = readFileSync(new URL('../model/villager.bin', import.meta.url)), model = readModel(bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.length));
@@ -91,4 +91,20 @@ test('French: the melody meets halfway and mouth shaping stays finite, in time, 
   const saw = (f, sr, n, bright) => Float32Array.from({ length: n }, (_, i) => { let s = 0; for (let h = 1; h * f < 6000; h++) s += Math.sin(2 * Math.PI * f * h * i / sr) / h * (bright(i / n) && h * f > 1500 ? 6 : 1); return s * 0.1; });
   const his = saw(265, 40000, F * 400, () => false), yours = saw(120, 16000, F * 160, (u) => u > 0.5), y = shapeMouth(his, yours, f0, loud, line); assert.equal(y.length, his.length); assert.ok(y.every(Number.isFinite));
   const high = (x, a, b) => { let d = 0, e = 0; for (let i = a; i < b; i++) { d += (x[i] - x[i - 1]) ** 2; e += x[i] ** 2; } return d / e; }; assert.ok(high(y, 24000, 36000) > 1.5 * high(y, 4000, 16000), 'the bright half gets brighter');
+});
+test('the sound engine gives the same numbers as the plain sums, in every version', async () => {
+  for (const v of ['', '-cores', '-fma', '-fma-cores']) {
+    const bytes = readFileSync(new URL(`../js/mouth${v}.wasm`, import.meta.url)); if (!WebAssembly.validate(bytes)) { assert.ok(v.includes('fma')); continue; }
+    const memory = new WebAssembly.Memory({ initial: 200, maximum: 16384, shared: v.includes('cores') }), x = new WebAssembly.Instance(await WebAssembly.compile(bytes), { env: { memory } }).exports; let top = (x.__heap_base.value + 63) & ~63; const F = (n) => { const a = new Float32Array(memory.buffer, top, n); top += (n * 4 + 63) & ~63; return a; };
+    for (const [k, C, d] of [[3, 32, 3], [7, 32, 5], [11, 32, 1], [3, 128, 1], [7, 64, 3], [11, 64, 5]]) {
+      const keep = top, T = 97, W = F(C * C * k), P = F(x.fast_size(k, C)), X = F(T * C), Y = F(T * C), B = F(C), tmp = F(2 * 47 * (16 * C + 16) + 2 * C); let s = 1; const rnd = () => ((s = (s * 48271) % 2147483647) / 2147483647 - 0.5); for (const a of [W, X, B]) for (let i = 0; i < a.length; i++) a[i] = rnd(); Y.fill(1);
+      x.fast_pack(W.byteOffset, k, C, P.byteOffset); x.fast_conv(X.byteOffset, Y.byteOffset, T, k, C, d, P.byteOffset, B.byteOffset, 1, tmp.byteOffset);
+      for (const [t, c] of [[0, 0], [1, C - 1], [50, 5], [T - 1, 9], [T - 2, C - 2]]) { let sum = 1 + B[c]; for (let i = 0; i < C; i++) for (let j = 0; j < k; j++) { const q = t + (j - (k - 1) / 2) * d; if (q >= 0 && q < T) sum += W[(c * C + i) * k + j] * Math.max(X[q * C + i], X[q * C + i] * 0.1); } assert.ok(Math.abs(sum - Y[t * C + c]) < 2e-3, `${v} k${k} C${C} d${d} at ${t},${c}: ${Y[t * C + c]} not ${sum}`); }
+      top = keep;
+    }
+  }
+});
+test('long silences are skipped, and every sound is made exactly once', () => {
+  const vol = new Float64Array(1000).fill(-90); vol.fill(-20, 100, 300); vol.fill(-25, 320, 400); vol.fill(-20, 700, 760); const p = pieces(vol, -20, 60), seen = new Uint8Array(1000);
+  for (const [a, b] of p) { assert.ok(a >= 0 && b > a && b - a <= 60 && b <= 1000); for (let i = a; i < b; i++) seen[i]++; } assert.ok(seen.every((n) => n < 2)); vol.forEach((v, i) => { if (v > -70) assert.equal(seen[i], 1, `moment ${i}`); }); assert.equal(seen[500], 0); assert.deepEqual(pieces(new Float64Array(9).fill(-20), -20), [[0, 9]]);
 });

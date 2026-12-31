@@ -1,7 +1,8 @@
 // Studio's full voice: the large villager model, run on the whole recording.
-// clean -> what was said (content) -> his melody (sing) -> his voice (voice) -> polish
+// clean -> what was said (content) -> his melody (perform) -> how he moves (tune) -> his sound (mouth.js) -> polish
 import { clamp, median } from './engine.js';
 import { makeFFT } from './echo.js';
+import { CTX, CHUNK } from './mouth.js';
 import { Ears, VillagerNet, Downsampler, RATE, STEP } from './net.js';
 
 const T = 500, SAMPLES = 80080, EDGE = 30, DIM = 768, OUT = 40000, HOP = OUT / 100;
@@ -73,12 +74,12 @@ export function listen(audio, sr, model) { // 16 kHz sound, and pitch and loudne
 }
 
 // Pull what was said toward the nearest sounds the real villagers made.
-function recall(f, mem, rate, k = 8) {
-  const { n, c, len } = mem, best = new Float64Array(k), id = new Int32Array(k);
-  for (let t = 0; t < f.length; t += DIM) {
+// `alike` gives the dot products: all of them at once, from the fast engine.
+export function recall(f, { n, c, len }, rate, alike, k = 8) {
+  const best = new Float64Array(k), id = new Int32Array(k), dots = alike(f, n);
+  for (let t = 0, r = 0; t < f.length; t += DIM, r += n) {
     let q = 0; for (let i = 0; i < DIM; i++) q += f[t + i] ** 2; best.fill(1e9);
-    for (let j = 0; j < n; j++) { let a = 0, b = 0, d = 0, e = 0; const o = j * DIM; for (let i = 0; i < DIM; i += 4) { a += f[t + i] * c[o + i]; b += f[t + i + 1] * c[o + i + 1]; d += f[t + i + 2] * c[o + i + 2]; e += f[t + i + 3] * c[o + i + 3]; }
-      const D = q + len[j] - 2 * (a + b + d + e); if (D < best[k - 1]) { let p = k - 1; while (p && best[p - 1] > D) { best[p] = best[p - 1]; id[p] = id[p - 1]; p--; } best[p] = D; id[p] = j; } }
+    for (let j = 0; j < n; j++) { const D = q + len[j] - 2 * dots[r + j]; if (D < best[k - 1]) { let p = k - 1; while (p && best[p - 1] > D) { best[p] = best[p - 1]; id[p] = id[p - 1]; p--; } best[p] = D; id[p] = j; } }
     let s = 0; const w = Array.from(best, (D) => { const v = 1 / Math.max(D, 1e-6) ** 2; s += v; return v; });
     for (let i = 0; i < DIM; i++) { let v = 0; for (let p = 0; p < k; p++) v += w[p] * c[id[p] * DIM + i]; f[t + i] = f[t + i] * (1 - rate) + rate * v / s; }
   }
@@ -139,36 +140,52 @@ function resample(x, from, to) {
   for (let i = 0; i < n; i++) { const p = i * from / to, a = Math.floor(p); let s = 0; for (let j = a - L + 1; j <= a + L; j++) { const u = p - j, h = u ? Math.sin(Math.PI * c * u) / (Math.PI * u) : c; if (j >= 0 && j < x.length) s += x[j] * h * (0.5 + 0.5 * Math.cos(Math.PI * u / (L + 1))); } y[i] = s; } return y;
 }
 
-// parts: { ort, open(name), memory } - open gives a model session; only one is held at a time, for phones
-export async function renderHd(audio, sr, model, parts, opts = {}, onProgress = () => {}) {
-  const q = { ...DEFAULTS, ...opts }, { ort } = parts, { y, f0, loud, F } = listen(audio, sr, model); onProgress(0.04);
-  const feats = new Float32Array(F * DIM), W = windows(loud), steps = W.length * 1.25; let done = 0;
-  const content = await parts.open('content');
-  for (const [a, b] of W) { // what was said, one vector every 20 ms, used twice
+// What was said and how. It does not depend on the sliders, so it is kept for the next try on the same clip.
+export async function understand(audio, sr, model, { ort, open, memory, sound }, lang, onProgress = () => {}) {
+  const { y, f0, loud, F } = listen(audio, sr, model), feats = new Float32Array(F * DIM), W = windows(loud); onProgress(0.1); let done = 0;
+  const content = await open('content');
+  for (const [a, b] of W) { // one vector every 20 ms, used twice
     const x = new Float32Array(SAMPLES), s0 = (a - EDGE) * STEP; for (let i = 0; i < SAMPLES; i++) x[i] = y[s0 + i] || 0;
-    const r = (await content.run({ audio: new ort.Tensor('float32', x, [1, SAMPLES]) })).feats.data.slice(); if (q.lang !== 'fr') recall(r, parts.memory, 0.35); /* the memory only knows English sounds */
+    const r = (await content.run({ audio: new ort.Tensor('float32', x, [1, SAMPLES]) })).feats.data.slice(); if (lang !== 'fr') recall(r, memory, 0.35, sound.alike); // the memory only knows English sounds
     for (let i = a; i < b; i++) { const j = (i - a + EDGE) >> 1; feats.set(r.subarray(j * DIM, (j + 1) * DIM), i * DIM); }
-    done += 0.25; onProgress(0.04 + 0.9 * done / steps);
+    onProgress(0.1 + 0.9 * ++done / W.length);
   }
-  await content.release(); const voice = await parts.open('voice');
+  await content.release(); return { y, f0, loud, F, feats };
+}
+// Pieces worth making: everything except long silences, which stay silent anyway.
+export function pieces(vol, top, most = CHUNK) {
+  const N = vol.length, out = []; let from = -1, last = -1;
+  const add = (a, b) => { const n = Math.ceil((b - a) / most); for (let i = 0; i < n; i++) out.push([a + Math.round((b - a) * i / n), a + Math.round((b - a) * (i + 1) / n)]); };
+  for (let i = 0; i < N; i++) if (vol[i] > top - 50) { if (from < 0) from = Math.max(0, i - 10); else if (i - last > 40) { add(from, last + 11); from = i - 10; } last = i; }
+  if (from >= 0) add(from, Math.min(N, last + 11)); return out;
+}
+// parts: { ort, open(name), memory, sound: { cord, make(jobs, tell), alike } } - one model is held at a time, for phones
+export async function renderHd(audio, sr, model, parts, opts = {}, onProgress = () => {}, known = null) {
+  const q = { ...DEFAULTS, ...opts }, { ort } = parts, { y, f0, loud, F, feats } = known ?? await understand(audio, sr, model, parts, q.lang, (p) => onProgress(p * 0.35)); onProgress(0.35);
+  const tuner = await parts.open('tune');
   // his timeline: `drawl` times as long as yours
   const { hz: his, hold, push } = perform(f0, loud, { act: q.lang === 'fr' ? q.act * 0.4 : q.act }), /* strong acting blurs French words */ tune = q.lang === 'fr' ? meet(his, f0) : his, line = []; for (let p = 0; p < F - 0.01; p += 1 / (q.drawl * hold[Math.min(F - 1, Math.floor(p))])) line.push(Math.floor(p));
   const N = Math.max(1, line.length), from = (i) => line[i] ?? 0, hz = Float32Array.from({ length: N }, (_, i) => tune[from(i)] * 2 ** (q.pitch / 12)), vol = Float64Array.from({ length: N }, (_, i) => loud[from(i)]), swell = Float64Array.from({ length: N }, (_, i) => 10 ** (push[from(i)] / 20));
-  const out = new Float32Array(N * HOP), top = pick(loud, 0.95), X = 200;
-  for (const [a, b] of windows(vol)) {
-    const f = new Float32Array(T * DIM), h = new Float32Array(T), c = new BigInt64Array(T).fill(1n), z = new Float32Array(192 * T);
-    for (let i = 0; i < T; i++) { const s = clamp(a - EDGE + i, 0, N - 1), k = from(s); f.set(feats.subarray(k * DIM, (k + 1) * DIM), i * DIM); if (a - EDGE + i === s) h[i] = hz[s]; if (h[i]) { const m = 1127 * Math.log(1 + h[i] / 700), lo = 1127 * Math.log(1 + 50 / 700), hi = 1127 * Math.log(1 + 1100 / 700); c[i] = BigInt(Math.round(clamp((m - lo) * 254 / (hi - lo) + 1, 1, 255))); } }
-    for (let i = 0; i < z.length; i++) z[i] = Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
-    const v = (await voice.run({ feats: new ort.Tensor('float32', f, [1, T, DIM]), coarse: new ort.Tensor('int64', c, [1, T]), f0: new ort.Tensor('float32', h, [1, T]), noise: new ort.Tensor('float32', z, [1, 192, T]) })).audio.data;
-    const s = a * HOP, e = b * HOP; for (let i = Math.max(0, s - X); i < Math.min(out.length, e + X); i++) out[i] += v[i - s + EDGE * HOP] * (a ? clamp((i - s + X) / (2 * X), 0, 1) : 1) * (b < N ? clamp((e + X - i) / (2 * X), 0, 1) : 1);
-    done += 1; onProgress(Math.min(0.94, 0.04 + 0.9 * done / (steps * N / F)));
+  const out = new Float32Array(N * HOP), top = pick(loud, 0.95), noise = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
+  // how his mouth and throat move, moment by moment, with a little extra before the start and after the end
+  const Z = new Float32Array((N + 2 * CTX) * 192), W = windows(vol);
+  for (const [a, b] of W) {
+    const f = new Float32Array(T * DIM), c = new BigInt64Array(T).fill(1n);
+    for (let i = 0; i < T; i++) { const s = clamp(a - EDGE + i, 0, N - 1), k = from(s), h = a - EDGE + i === s ? hz[s] : 0; f.set(feats.subarray(k * DIM, (k + 1) * DIM), i * DIM); if (h) { const m = 1127 * Math.log(1 + h / 700), lo = 1127 * Math.log(1 + 50 / 700), hi = 1127 * Math.log(1 + 1100 / 700); c[i] = BigInt(Math.round(clamp((m - lo) * 254 / (hi - lo) + 1, 1, 255))); } }
+    const z = (await tuner.run({ feats: new ort.Tensor('float32', f, [1, T, DIM]), coarse: new ort.Tensor('int64', c, [1, T]), noise: new ort.Tensor('float32', Float32Array.from({ length: 192 * T }, noise), [1, 192, T]) })).z.data;
+    for (let i = a ? a : -CTX; i < (b < N ? b : N + CTX); i++) for (let d = 0; d < 192; d++) Z[(i + CTX) * 192 + d] = z[d * T + i - a + EDGE];
   }
-  await voice.release();
+  await tuner.release(); onProgress(0.45);
+  // his vocal cords: a hum at his pitch, and breath where there is none
+  const [g, o] = parts.sound.cord, src = new Float32Array((N + 2 * CTX) * HOP); let turn = 0;
+  for (let i = 0; i < src.length; i++) { const h = hz[Math.floor(i / HOP) - CTX] || 0; turn = (turn + h / OUT) % 1; src[i] = Math.tanh(g * (h ? 0.1 * Math.sin(2 * Math.PI * turn) + 0.003 * noise() : noise() * 0.1 / 3) + o); }
+  const jobs = pieces(vol, top).map(([a, b]) => ({ at: a * HOP, z: Z.slice(a * 192, (b + 2 * CTX) * 192), src: src.slice(a * HOP, (b + 2 * CTX) * HOP) }));
+  for (const { at, audio } of await parts.sound.make(jobs, (p) => onProgress(0.45 + 0.5 * p))) out.set(audio, at);
   if (q.lang === 'fr') out.set(shapeMouth(out, y, f0, loud, line));
   // silence where you were silent, and gravel when asked
   const open = blur(vol.map((l) => clamp((l - top + 48) / 10, 0, 1)), 2), rough = clamp(q.rasp - 1, 0, 1) * 0.55; let ph = 0;
   for (let i = 0; i < out.length; i++) { const p = i / HOP, k = Math.floor(p), u = p - k; ph += (hz[k] || 300) / 2 / OUT; out[i] *= (swell[k] * (1 - u) + (swell[k + 1] ?? 1) * u) * (open[k] * (1 - u) + (open[k + 1] ?? 0) * u) * (1 - rough * (0.5 + 0.5 * Math.cos(2 * Math.PI * ph))); }
-  const audioOut = resample(polish(out), OUT, sr); onProgress(1);
+  onProgress(0.97); const audioOut = resample(polish(out), OUT, sr); onProgress(1);
   const level = Float32Array.from(vol, (l, i) => clamp((l - top + 42) / 42, 0, 1) * open[i]);
   return { audio: audioOut, track: { step: 0.01, f0: Float32Array.from(hz, (f) => f || 200), level, mouth: level.map((l) => Math.min(1, l * 1.1)) } };
 }

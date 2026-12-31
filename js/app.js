@@ -84,8 +84,16 @@ $('sink').onchange = () => live?.ctx.setSinkId($('sink').value).catch(() => say(
 const MB = (n) => `${Math.round(n / 1e6)} MB`;
 let deleted = false;
 let tape = null, input = null, output = null, worker = null, player = null, take = 'villager';
+// A worker that is done stays a while: it still has the models open and remembers the clip.
+let idle = null, idleFor = 0, clips = 0;
+const rest = (w) => { dismiss(); w.onmessage = w.onerror = null; idle = w; idleFor = setTimeout(dismiss, 90e3); };
+const dismiss = () => { clearTimeout(idleFor); idle?.terminate(); idle = null; };
+const hire = () => { const w = idle ?? new Worker(new URL('./studio-worker.js', import.meta.url), { type: 'module' }); clearTimeout(idleFor); idle = null; return w; };
+async function wake() { // get the models ready while you talk, if they are already on this device
+  if (idle || worker || !brain() || (await stored().catch(() => 0)) < TOTAL || idle || worker) return; const w = hire(); w.postMessage({ warm: true }); rest(w); clearTimeout(idleFor); idleFor = setTimeout(dismiss, 200e3);
+}
 async function record() {
-  if (busy) return; busy = true; $('rec').disabled = true; stopPlay();
+  if (busy) return; busy = true; $('rec').disabled = true; stopPlay(); wake();
   try {
     const m = await openMic(), chunks = []; let n = 0;
     const node = new AudioWorkletNode(m.ctx, 'tape', { numberOfOutputs: 0 });
@@ -104,7 +112,7 @@ function stopRec(use = true) {
   $('rec').textContent = 'Record again'; $('rec').classList.remove('on'); say(''); if (use) load(x, sr, 'villager');
 }
 $('rec').onclick = () => (tape ? stopRec() : record());
-$('open').onclick = () => $('file').click();
+$('open').onclick = () => { wake(); $('file').click(); };
 $('file').onchange = () => { const f = $('file').files[0]; $('file').value = ''; if (f) openFile(f); };
 async function openFile(f) {
   stopRec(false); say(`Opening ${f.name}…`);
@@ -119,14 +127,14 @@ function load(x, sr, name) {
   let pk = 0; for (const v of x) pk = Math.max(pk, Math.abs(v));
   if (x.length < sr * 0.2 || pk < 0.003) return say('Nothing was heard in that clip. Check the microphone and try again.', true);
   for (let i = 0; i < x.length; i++) x[i] *= 0.7 / pk;
-  input = { x, sr }; take = name; $('trade').hidden = false; draw($('w-in'), input); convert();
+  input = { x, sr, id: ++clips }; take = name; $('trade').hidden = false; draw($('w-in'), input); convert();
 }
 // Typed words: a plain voice says them first, and that clip goes through the same steps as a recording.
 const lang = () => document.querySelector('[name=lang]:checked').value;
 function speakWords() {
   const text = $('words').value.trim(); if (!text || busy || tape) return;
   if (deleted && !confirm(`You deleted the AI. Download the speaking part again (${MB(sizeOf(SPEECH))})?`)) return say('Nothing was downloaded.');
-  stopPlay(); worker?.terminate(); $('bar').style.width = 0; const w = worker = new Worker(new URL('./studio-worker.js', import.meta.url), { type: 'module' }); $('say').disabled = true; say('He is reading your words…');
+  stopPlay(); dismiss(); worker?.terminate(); $('bar').style.width = 0; const w = worker = new Worker(new URL('./studio-worker.js', import.meta.url), { type: 'module' }); $('say').disabled = true; say('He is reading your words…');
   const end = () => { w.terminate(); if (worker === w) worker = null; canSay(); }, fail = () => { end(); say('Those words could not be spoken here. Check your connection and try again.', true); }; w.onerror = fail;
   w.onmessage = ({ data: d }) => {
     if (d.failed) return fail(); if (d.stage === 'fetch') return say(`Fetching the speaking part, only this once: ${Math.round(d.progress * d.mb)} of ${d.mb} MB`); if (d.stage) return say(`Reading your words: ${Math.round(d.progress * 100)}%`);
@@ -142,17 +150,16 @@ for (const r of document.querySelectorAll('[name=lang]')) r.onchange = () => { k
 async function convert() {
   if (!input) return;
   if (deleted && brain() && !confirm(`You deleted the AI. Download it again (${MB(TOTAL)})?`)) return say('Nothing was downloaded. Choose "Clearer words" to convert without the AI.');
-  if (brain()) deleted = false; if (!model) { const mine = input; await loading; if (input !== mine) return; } stopPlay(); worker?.terminate(); output = null; $('play-out').disabled = true; $('save').disabled = true; draw($('w-out'), null);
-  worker = new Worker(new URL('./studio-worker.js', import.meta.url), { type: 'module' });
-  say('He is thinking it over…');
-  const fail = () => { worker = null; say('The villager could not finish that clip. Try a shorter one.', true); $('bar').style.width = 0; };
+  if (brain()) deleted = false; if (!model) { const mine = input; await loading; if (input !== mine) return; } stopPlay(); if (worker) { worker.terminate(); worker = null; } output = null; $('play-out').disabled = true; $('save').disabled = $('share').disabled = true; draw($('w-out'), null);
+  const w = worker = hire(); say('He is thinking it over…');
+  const fail = () => { w.terminate(); worker = null; say('The villager could not finish that clip. Try a shorter one.', true); $('bar').style.width = 0; };
   worker.onerror = fail;
   worker.onmessage = ({ data: d }) => {
-    if (d.stage === 'fetch') say(`Fetching the full villager voice, only this once: ${Math.round(d.progress * d.mb)} of ${d.mb} MB`); else if (d.stage) say(d.progress < 0.24 ? 'He is listening to your words…' : d.progress < 0.95 ? 'He is saying it his way…' : 'Polishing…');
+    if (d.stage === 'fetch') say(`Fetching the full villager voice, only this once: ${Math.round(d.progress * d.mb)} of ${d.mb} MB`); else if (d.stage) say(d.progress < 0.35 ? 'He is listening to your words…' : d.progress < 0.95 ? 'He is saying it his way…' : 'Polishing…');
     if (d.progress != null) { $('bar').style.width = `${d.progress * 100}%`; return; }
-    output = { x: d.audio, sr: input.sr, track: d.track }; draw($('w-out'), output); showStored(); $('play-out').disabled = false; $('save').disabled = false; $('bar').style.width = 0; say(d.basic ? 'Ready, but the full voice could not load here, so this is the simpler one.' : `Ready: ${(d.audio.length / input.sr).toFixed(1)} s of villager.`); scene?.cheer(); worker.terminate(); worker = null;
+    output = { x: d.audio, sr: input.sr, track: d.track }; draw($('w-out'), output); showStored(); $('play-out').disabled = false; $('save').disabled = $('share').disabled = false; $('bar').style.width = 0; say(d.basic ? 'Ready, but the full voice could not load here, so this is the simpler one.' : `Ready: ${(d.audio.length / input.sr).toFixed(1)} s of villager.`); scene?.cheer(); worker = null; if (d.basic) w.terminate(); else rest(w);
   };
-  worker.postMessage({ audio: input.x, sr: input.sr, opts: { ...voice(), drawl: +$('drawl').value, act: +$('act').value, lang: lang(), chatter: $('chatter').checked }, model: brain() });
+  worker.postMessage({ clip: input.id, audio: input.x, sr: input.sr, opts: { ...voice(), drawl: +$('drawl').value, act: +$('act').value, lang: lang(), chatter: $('chatter').checked }, model: brain() });
 }
 // Your clip shows loudness; the villager's shows his tune, block by block.
 function draw(c, clip, head = 0) {
@@ -192,8 +199,11 @@ for (const [k, get] of [['in', () => input], ['out', () => output]]) {
   btn.onclick = () => (player?.btn === btn ? stopPlay() : play(get(), btn, c));
   c.onclick = (e) => play(get(), btn, c, Math.min(0.99, e.offsetX / c.clientWidth));
 }
+const wav = () => new File([encodeWav(output.x, output.sr)], `${take}.wav`, { type: 'audio/wav' });
+$('share').hidden = !navigator.canShare?.({ files: [new File([''], 'villager.wav', { type: 'audio/wav' })] });
+$('share').onclick = () => navigator.share({ files: [wav()] }).catch((e) => { if (e.name !== 'AbortError') say('Sharing did not work here. Use Download WAV instead.', true); });
 $('save').onclick = () => {
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([encodeWav(output.x, output.sr)], { type: 'audio/wav' })); a.download = `${take}.wav`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4);
+  const a = document.createElement('a'); a.href = URL.createObjectURL(wav()); a.download = `${take}.wav`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4);
 };
 
 // --- shared controls ----------------------------------------------------------
@@ -213,7 +223,7 @@ async function showStored() {
 }
 $('ai-delete').onclick = async () => {
   if (!confirm(`Delete the AI from this device? Using it in Studio again will download ${MB(TOTAL)}, plus ${MB(sizeOf(SPEECH) - sizeOf(['engine']))} if you type words.`)) return;
-  const working = !!worker; worker?.terminate(); worker = null; $('bar').style.width = 0; $('ai-delete').disabled = true;
+  const working = !!worker; dismiss(); worker?.terminate(); worker = null; $('bar').style.width = 0; $('ai-delete').disabled = true;
   const left = await remove().catch(() => -1); await showStored(); deleted = left === 0; $('ai-check').hidden = false; $('ai-check').open = true;
   $('ai-result').textContent = left === 0 ? 'Deleted. The page looked again and found none of it left.' : 'Some of it could not be deleted. Close other tabs of this site and try again.'; $('ai-result').classList.toggle('bad', left !== 0);
   if (working) say('Stopped, because the AI was deleted.');

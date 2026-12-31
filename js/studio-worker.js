@@ -1,6 +1,7 @@
 import { renderStudio, grunting } from './engine.js';
 import { renderAi } from './ai.js';
-import { renderHd, readMemory } from './hd.js';
+import { renderHd, readMemory, understand } from './hd.js';
+import { Mouth, build, readWeights } from './mouth.js';
 import { speak, SAY_RATE } from './say.js';
 import { STORE, FILES, FULL, VOICE, SPEECH, sizeOf, place, forgetOld } from './voice-store.js';
 
@@ -27,9 +28,27 @@ async function engine(names) { // the parts, and the program that runs them
   const ort = await import('../vendor/ort/ort.wasm.min.mjs'); ort.env.wasm.wasmPaths = new URL('../vendor/ort/', import.meta.url).href; ort.env.wasm.wasmBinary = (await read('engine')).buffer; ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(6, Math.max(1, navigator.hardwareConcurrency - 1 || 1)) : 1;
   return { ort, read, open: async (name) => ort.InferenceSession.create(await read(name), { executionProviders: ['wasm'] }) };
 }
-async function full({ audio, sr, opts, model }) {
-  const { ort, read, open } = await engine(VOICE);
-  return renderHd(audio, sr, model, { ort, open, memory: readMemory((await read('memory')).buffer) }, opts, (p) => postMessage({ stage: 'voice', progress: p }));
+// Everything the full voice needs, made once and kept while this worker lives.
+let kit = null, heard = null;
+const prepare = () => (kit ??= (async () => {
+  const { ort, read, open } = await engine(VOICE), memory = readMemory((await read('memory')).buffer), sound = await choir(readWeights(await read('sound')), ort.env.wasm.numThreads, memory); let early = open('content');
+  return { ort, memory, sound, open: (name) => { if (name === 'content' && early) { const e = early; early = null; return e; } return open(name); } };
+})().catch((e) => { kit = null; throw e; }));
+async function choir(weights, most, memory) { // one mouth per core, sharing one copy of the weights
+  const cores = most > 1, module = await build(cores), first = new Mouth(module, { weights, workers: most, cores }), cord = weights.cord; let crew = [];
+  if (cores && self.Worker) { const all = Array.from({ length: most }, (_, id) => new Promise((ok) => { const w = new Worker(new URL('./mouth-worker.js', import.meta.url), { type: 'module' }); w.onmessage = () => ok(w); w.onerror = () => { w.terminate(); ok(null); }; w.postMessage({ module, shared: first.share(), id }); setTimeout(ok, 8000, null); })); crew = (await Promise.all(all)).filter(Boolean); }
+  first.use(crew.length ? most : 0);
+  return { cord, alike: first.remember(memory.c, 768), async make(jobs, tell) {
+    let next = 0, done = 0; const out = [], got = (at, audio) => { out.push({ at, audio }); tell(++done / jobs.length); };
+    if (!crew.length) for (const j of jobs) { got(j.at, first.run(j.z, j.src)); await 0; }
+    else await Promise.all(crew.map((w) => new Promise((ok, no) => { const go = () => { const j = jobs[next++]; if (!j) return ok(); w.onmessage = ({ data }) => { got(j.at, data); go(); }; w.onerror = no; w.postMessage(j, [j.z.buffer, j.src.buffer]); }; go(); })));
+    return out;
+  } };
+}
+async function full({ audio, sr, opts, model, clip }) {
+  const parts = await prepare(), tell = (p) => postMessage({ stage: 'voice', progress: p }), key = `${clip} ${opts.lang === 'fr'}`;
+  if (heard?.key !== key) { heard = null; heard = { key, ...await understand(audio, sr, model, parts, opts.lang, (p) => tell(p * 0.35)) }; }
+  return renderHd(audio, sr, model, parts, opts, tell, heard);
 }
 async function say({ text, lang }) {
   const { ort, read, open } = await engine(SPEECH), style = JSON.parse(new TextDecoder().decode(await read('say-style')));
@@ -37,6 +56,7 @@ async function say({ text, lang }) {
 }
 onmessage = async ({ data }) => {
   if (data.text) { try { await say(data); } catch (e) { console.warn('Could not say it.', e); postMessage({ failed: true }); } return; }
+  if (data.warm) { prepare().catch(() => {}); return; } // the real try reports what went wrong
   const { audio, sr, opts, model } = data, tell = (p) => postMessage({ progress: p }); let r, basic = false;
   if (model && grunting(opts.hum) < 0.2) { try { r = await full(data); } catch (e) { console.warn('Full voice failed, using the small one.', e); basic = true; } }
   r ??= model ? renderAi(audio, sr, model, opts, tell) : renderStudio(audio, sr, opts, tell);
