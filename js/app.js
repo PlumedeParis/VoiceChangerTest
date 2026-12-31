@@ -2,10 +2,11 @@ import { readGrunts } from './grunts.js';
 import { encodeWav } from './engine.js';
 import { readModel } from './net.js';
 import { t, num, MB, put, speak } from './words.js';
-import { stored, remove, forgetOld, sizeOf, SPEECH, TOTAL } from './voice-store.js';
+import { stored, remove, forgetOld, sizeOf, SPEECH, NEEDS, HAS_GOOFY } from './voice-store.js';
 // The villager network. If it cannot be loaded, the page still works with the older voice engine.
 let model = null, grunts = null, singer = null;
 const loading = fetch(new URL('../model/villager.bin', import.meta.url)).then(async (r) => { if (!r.ok) throw new Error(r.status); model = readModel(await r.arrayBuffer()); }).catch((e) => console.warn('Villager network not loaded, using the basic voice.', e));
+let goofyGrunts = null; const loadingGoofy = HAS_GOOFY && fetch(new URL('../model/goofy-grunts.bin', import.meta.url)).then(async (r) => { if (!r.ok) throw new Error(r.status); goofyGrunts = readGrunts(await r.arrayBuffer()); }).catch(() => {});
 const loadingVoice = Promise.all(['js/voice.wasm', 'model/voice.bin'].map(async (f) => { const r = await fetch(new URL(`../${f}`, import.meta.url)); if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })).then(([wasm, model]) => { singer = { wasm, model }; }).catch((e) => console.warn('New voice not loaded, using the older one.', e));
 const loadingGrunts = fetch(new URL('../model/grunts.bin', import.meta.url)).then(async (r) => { if (!r.ok) throw new Error(r.status); grunts = readGrunts(await r.arrayBuffer()); }).catch((e) => console.warn('Grunts not loaded, using synthetic ones.', e));
 if ('serviceWorker' in navigator && !self.crossOriginIsolated) navigator.serviceWorker.register('./sw.js').then(() => navigator.serviceWorker.ready).then(() => { // once, before anything is started
@@ -95,7 +96,9 @@ function stopLive() { if (!live) return; $('call-note').textContent = ''; live.c
 $('go').onclick = () => (live ? stopLive() : startLive());
 const restart = () => { if (live) { stopLive(); startLive(); } };
 $('mic').onchange = restart;
-for (const r of document.querySelectorAll('[name=brain]')) r.onchange = () => { keep('hrmm-brain', r.value); brainHint(); restart(); convert(); };
+for (const r of document.querySelectorAll('[name=brain]')) r.onchange = () => { keep('hrmm-brain', r.value); brainHint(); whoRow(); restart(); convert(); };
+for (const r of document.querySelectorAll('[name=who]')) r.onchange = () => { keep('hrmm-who', r.value); convert(); };
+const who = () => !HAS_GOOFY ? 'news' : document.querySelector('[name=who]:checked').value, whoRow = () => { $('who').hidden = !HAS_GOOFY || $('studio').hidden || !brain(); };
 for (const r of document.querySelectorAll('[name=ears]')) r.onchange = () => { keep('hrmm-ears', r.value); earHint(); restart(); };
 $('sink').onchange = () => live?.ctx.setSinkId($('sink').value).catch(() => say(t('Could not use that output.'), true));
 
@@ -108,7 +111,7 @@ const rest = (w) => { dismiss(); w.onmessage = w.onerror = null; idle = w; idleF
 const dismiss = () => { clearTimeout(idleFor); idle?.terminate(); idle = null; };
 const hire = () => { const w = idle ?? new Worker(new URL('./studio-worker.js', import.meta.url), { type: 'module' }); clearTimeout(idleFor); idle = null; return w; };
 async function wake() { // get the models ready while you talk, if they are already on this device
-  if (idle || worker || !brain() || (await stored().catch(() => 0)) < TOTAL || idle || worker) return; const w = hire(); w.postMessage({ warm: true }); rest(w); clearTimeout(idleFor); idleFor = setTimeout(dismiss, 200e3);
+  const need = NEEDS[who()]; if (idle || worker || !brain() || (await stored(need).catch(() => 0)) < sizeOf(need) || idle || worker) return; const w = hire(); w.postMessage({ warm: who() }); rest(w); clearTimeout(idleFor); idleFor = setTimeout(dismiss, 200e3);
 }
 async function record() {
   if (busy) return; busy = true; $('rec').disabled = true; stopPlay(); wake();
@@ -168,8 +171,8 @@ const langHint = () => { speak(lang()); $('words').lang = lang(); for (const id 
 for (const r of document.querySelectorAll('[name=lang]')) r.onchange = () => { keep('hrmm-lang', r.value); if (!tape) say(''); langHint(); if (brain()) convert(); };
 async function convert() {
   if (!input) return;
-  if (deleted && brain() && !confirm(t('You deleted the AI. Download it again ({n})?', { n: MB(TOTAL) }))) return say(t('Nothing was downloaded. Choose "Clearer words" to convert without the AI.'));
-  if (brain()) deleted = false; if (!model || !grunts) { const mine = input; await loading; await loadingGrunts; if (input !== mine) return; } stopPlay(); if (worker) { worker.terminate(); worker = null; } output = null; $('play-out').disabled = true; $('save').disabled = $('share').disabled = true; draw($('w-out'), null);
+  if (deleted && brain() && !confirm(t('You deleted the AI. Download it again ({n})?', { n: MB(sizeOf(NEEDS[who()])) }))) return say(t('Nothing was downloaded. Choose "Clearer words" to convert without the AI.'));
+  if (brain()) deleted = false; if (!model || !grunts) { const mine = input; await loading; await loadingGrunts; await loadingGoofy; if (input !== mine) return; } stopPlay(); if (worker) { worker.terminate(); worker = null; } output = null; $('play-out').disabled = true; $('save').disabled = $('share').disabled = true; draw($('w-out'), null);
   const w = worker = hire(); say(t('He is thinking it over…'));
   const fail = () => { w.terminate(); worker = null; say(t('The villager could not finish that clip. Try a shorter one.'), true); $('bar').style.width = 0; };
   worker.onerror = fail;
@@ -178,7 +181,7 @@ async function convert() {
     if (d.progress != null) { $('bar').style.width = `${d.progress * 100}%`; return; }
     output = { x: d.audio, sr: input.sr, track: d.track }; draw($('w-out'), output); showStored(); $('play-out').disabled = false; $('save').disabled = $('share').disabled = false; $('bar').style.width = 0; say(d.basic ? t('Ready, but the full voice could not load here, so this is the simpler one.') : t('Ready: {n} s of villager.', { n: num(d.audio.length / input.sr, 1) })); scene?.cheer(); worker = null; if (d.basic) w.terminate(); else rest(w);
   };
-  worker.postMessage({ clip: input.id, audio: input.x, sr: input.sr, opts: { ...voice(), drawl: +$('drawl').value, act: +$('act').value, lang: lang(), chatter: $('chatter').checked }, model: brain(), grunts });
+  worker.postMessage({ clip: input.id, audio: input.x, sr: input.sr, opts: { ...voice(), drawl: +$('drawl').value, act: +$('act').value, lang: lang(), who: who(), chatter: $('chatter').checked }, model: brain(), grunts: (who() === 'goofy' && goofyGrunts) || grunts });
 }
 // Your clip shows loudness; the villager's shows his tune, block by block.
 function draw(c, clip, head = 0) {
@@ -241,7 +244,7 @@ async function showStored() {
   const n = await stored().catch(() => 0); $('ai-size').textContent = t('On this device: {n}', { n: MB(n) }); $('ai-delete').disabled = !n; return n;
 }
 $('ai-delete').onclick = async () => {
-  if (!confirm(t('Delete the AI from this device? Using it in Studio again will download {a}, plus {b} if you type words.', { a: MB(TOTAL), b: MB(sizeOf(SPEECH) - sizeOf(['engine'])) }))) return;
+  if (!confirm(t('Delete the AI from this device? Using it in Studio again will download {a}, plus {b} if you type words.', { a: MB(sizeOf(NEEDS[who()])), b: MB(sizeOf(SPEECH) - sizeOf(['engine'])) }))) return;
   const working = !!worker; dismiss(); worker?.terminate(); worker = null; $('bar').style.width = 0; $('ai-delete').disabled = true;
   const left = await remove().catch(() => -1); await showStored(); deleted = left === 0; $('ai-check').hidden = false; $('ai-check').open = true;
   put($('ai-result'), left === 0 ? 'Deleted. The page looked again and found none of it left.' : 'Some of it could not be deleted. Close other tabs of this site and try again.'); $('ai-result').classList.toggle('bad', left !== 0);
@@ -254,13 +257,15 @@ for (const k in VOICE) { $(k).value = VOICE[k]; paint(k); } paint('drawl'); pain
 
 if (keep('hrmm-ears') === 'headphones') document.querySelector('[value=headphones]').checked = true;
 if (keep('hrmm-brain') === 'clear') document.querySelector('[value=clear]').checked = true;
+if (keep('hrmm-who') === 'goofy') document.querySelector('[value=goofy]').checked = true;
 if (keep('hrmm-lang') === 'fr') document.querySelector('[value=fr]').checked = true;
-earHint(); brainHint(); langHint(); canSay();
+earHint(); brainHint(); whoRow(); langHint(); canSay();
 
 const tabs = ['studio', 'live'];
 function show(to) {
   stopLive(); stopRec(); stopPlay(); if (!busy) say(''); scene?.dusk(to === 'studio'); $('extra').hidden = to !== 'studio';
   for (const k of tabs) { const on = k === to; $(k).hidden = !on; $(`tab-${k}`).setAttribute('aria-selected', on); $(`tab-${k}`).tabIndex = on ? 0 : -1; }
+  whoRow();
 }
 for (const k of tabs) {
   $(`tab-${k}`).onclick = () => { if ($(k).hidden) show(k); };

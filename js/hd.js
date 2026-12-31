@@ -8,7 +8,9 @@ import { Ears, VillagerNet, Downsampler, RATE, STEP } from './net.js';
 const T = 500, SAMPLES = 80080, EDGE = 30, DIM = 768, OUT = 40000, HOP = OUT / 100;
 // Average loudness of a real villager in third-octave bands from 100 Hz, in dB.
 const TONE = [-14.5, -6.3, 3.4, 6.8, 9.7, 9.3, 4.4, 3.5, 1.2, -5.4, -4.8, -4.9, -3.7, -9.1, -10.3, -14.5, -23.4, -24.7, -24.4];
-const DEFAULTS = { pitch: 0, rasp: 1, drawl: 1, hum: 0, act: 1, lang: 'en' };
+// Who is talking: how high he speaks, how lively, and his tone.
+const WHO = { news: { tone: TONE, style: {} }, goofy: { tone: TONE, style: { base: 165, low: 75 } } };
+const DEFAULTS = { who: 'news', pitch: 0, rasp: 1, drawl: 1, hum: 0, act: 1, lang: 'en' };
 const st = (f) => 12 * Math.log2(Math.max(f, 1) / 100);
 
 function blur(x, s) { // gaussian
@@ -20,7 +22,7 @@ const pick = (a, q) => { const s = Float64Array.from(a).sort(); return s[Math.mi
 // Your melody -> his performance. High and wide everywhere, and then every word is acted for what it is:
 // a long "ohhh" swells, wavers and is held longer, a short punchy "donk" starts high and drops, a question keeps rising.
 // Returns his pitch, how much longer to hold each moment, and how much louder to say it (dB).
-export function perform(f0, loud, { base = 265, spread = 4, stress = 2, droop = 4, scoop = 3, act = 1 } = {}) {
+export function perform(f0, loud, { base = 265, spread = 4, stress = 2, droop = 4, scoop = 3, act = 1, low = 95 } = {}) {
   const n = f0.length, raw = Uint8Array.from(f0, (f) => (f > 0 ? 1 : 0)), v = raw.map((_, i) => median(raw, i, 2)), hz = new Float64Array(n), hold = new Float64Array(n).fill(1), push = new Float64Array(n), known = []; for (let i = 0; i < n; i++) if (raw[i]) known.push(i);
   if (known.length < 5) return { hz, hold, push };
   let l = new Float64Array(n); for (let i = 0, k = 0; i < n; i++) { while (k < known.length - 1 && known[k + 1] <= i) k++; const a = known[k], b = known[Math.min(k + 1, known.length - 1)], u = b > a ? clamp((i - a) / (b - a), 0, 1) : 0; l[i] = st(f0[a]) * (1 - u) + st(f0[b]) * u; }
@@ -51,13 +53,13 @@ export function perform(f0, loud, { base = 265, spread = 4, stress = 2, droop = 
   }
   // The more you act yourself, the less is added: the whole swing stays what was measured on a real newsreader (about 4.6 semitones).
   let avg = 0, wide = 0; for (const i of on) avg += o[i] / on.length; for (const i of on) wide += (o[i] - avg) ** 2 / on.length; const fit = Math.min(1, (3.6 + 0.8 * act) / Math.sqrt(wide || 1)); for (const i of on) o[i] = avg + (o[i] - avg) * fit;
-  const mid = pick(on.map((i) => o[i]), 0.5), W = 11 + 3 * act; for (const i of on) { const w = o[i] > mid ? 9 + act : W; hz[i] = clamp(base * 2 ** (w * Math.tanh((o[i] - mid) / w) / 12), 95, 700); } // he dips deep but never squeaks: his real shouts stop near 430 Hz
+  const mid = pick(on.map((i) => o[i]), 0.5), W = 11 + 3 * act; for (const i of on) { const w = o[i] > mid ? 9 + act : W; hz[i] = clamp(base * 2 ** (w * Math.tanh((o[i] - mid) / w) / 12), low, 700); } // he dips deep but never squeaks: his real shouts stop near 430 Hz
   return { hz, hold: blur(hold, 3), push: blur(push, 2) };
 }
 // French words live in your own melody, so there he meets you halfway: your tune at his height, mixed with his.
-export function meet(hz, f0, base = 265) {
+export function meet(hz, f0, base = 265, low = 95) {
   const known = f0.filter((f) => f > 0); if (!known.length) return hz; const up = base / 2 ** (pick(Float64Array.from(known, Math.log2), 0.5));
-  return hz.map((h, i) => (h && f0[i] > 0 ? Math.sqrt(h * clamp(f0[i] * up, 95, 560)) : h));
+  return hz.map((h, i) => (h && f0[i] > 0 ? Math.sqrt(h * clamp(f0[i] * up, low, 560)) : h));
 }
 export const sing = (f0, loud, q) => perform(f0, loud, q).hz;
 
@@ -123,7 +125,7 @@ export function shapeMouth(his, yours, f0, loud, line, amount = 0.8, breath = 0.
   return y;
 }
 
-function polish(x) {
+function polish(x, TONE) {
   const N = 4096, fft = makeFFT(N), re = new Float64Array(N), im = new Float64Array(N), P = new Float64Array(N / 2); // his average tone
   for (let p = 0; p + N <= Math.max(x.length, N); p += N / 2) { im.fill(0); for (let i = 0; i < N; i++) re[i] = (x[p + i] || 0) * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / N)); fft(re, im, false); for (let k = 0; k < N / 2; k++) P[k] += re[k] ** 2 + im[k] ** 2; }
   const hz = TONE.map((_, i) => 100 * 2 ** (i / 3)), have = hz.map((c) => { let s = 0, n = 0; for (let k = 1; k < N / 2; k++) { const f = k * OUT / N; if (f >= c * 0.84 && f < c * 1.19) { s += P[k]; n++; } } return 10 * Math.log10(s / Math.max(1, n) + 1e-14); });
@@ -146,7 +148,7 @@ export async function understand(audio, sr, model, { ort, open, memory, sound },
   const content = await open('content');
   for (const [a, b] of W) { // one vector every 20 ms, used twice
     const x = new Float32Array(SAMPLES), s0 = (a - EDGE) * STEP; for (let i = 0; i < SAMPLES; i++) x[i] = y[s0 + i] || 0;
-    const r = (await content.run({ audio: new ort.Tensor('float32', x, [1, SAMPLES]) })).feats.data.slice(); if (lang !== 'fr') recall(r, memory, 0.35, sound.alike); // the memory only knows English sounds
+    const r = (await content.run({ audio: new ort.Tensor('float32', x, [1, SAMPLES]) })).feats.data.slice(); if (memory && lang !== 'fr') recall(r, memory, 0.35, sound.alike); // the memory only knows English sounds
     for (let i = a; i < b; i++) { const j = (i - a + EDGE) >> 1; feats.set(r.subarray(j * DIM, (j + 1) * DIM), i * DIM); }
     onProgress(0.1 + 0.9 * ++done / W.length);
   }
@@ -162,9 +164,10 @@ export function pieces(vol, top, most = CHUNK) {
 // parts: { ort, open(name), memory, sound: { cord, make(jobs, tell), alike } } - one model is held at a time, for phones
 export async function renderHd(audio, sr, model, parts, opts = {}, onProgress = () => {}, known = null) {
   const q = { ...DEFAULTS, ...opts }, { ort } = parts, { y, f0, loud, F, feats } = known ?? await understand(audio, sr, model, parts, q.lang, (p) => onProgress(p * 0.35)); onProgress(0.35);
+  const { tone, style } = WHO[q.who] ?? WHO.news;
   const tuner = await parts.open('tune');
   // his timeline: `drawl` times as long as yours
-  const { hz: his, hold, push } = perform(f0, loud, { act: q.lang === 'fr' ? q.act * 0.4 : q.act }), /* strong acting blurs French words */ tune = q.lang === 'fr' ? meet(his, f0) : his, line = []; for (let p = 0; p < F - 0.01; p += 1 / (q.drawl * hold[Math.min(F - 1, Math.floor(p))])) line.push(Math.floor(p));
+  const { hz: his, hold, push } = perform(f0, loud, { ...style, act: q.lang === 'fr' ? q.act * 0.4 : q.act }), /* strong acting blurs French words */ tune = q.lang === 'fr' ? meet(his, f0, style.base, style.low) : his, line = []; for (let p = 0; p < F - 0.01; p += 1 / (q.drawl * hold[Math.min(F - 1, Math.floor(p))])) line.push(Math.floor(p));
   const N = Math.max(1, line.length), from = (i) => line[i] ?? 0, hz = Float32Array.from({ length: N }, (_, i) => tune[from(i)] * 2 ** (q.pitch / 12)), vol = Float64Array.from({ length: N }, (_, i) => loud[from(i)]), swell = Float64Array.from({ length: N }, (_, i) => 10 ** (push[from(i)] / 20));
   const out = new Float32Array(N * HOP), top = pick(loud, 0.95), noise = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
   // how his mouth and throat move, moment by moment, with a little extra before the start and after the end
@@ -185,7 +188,7 @@ export async function renderHd(audio, sr, model, parts, opts = {}, onProgress = 
   // silence where you were silent, and gravel when asked
   const open = blur(vol.map((l) => clamp((l - top + 48) / 10, 0, 1)), 2), rough = clamp(q.rasp - 1, 0, 1) * 0.55; let ph = 0;
   for (let i = 0; i < out.length; i++) { const p = i / HOP, k = Math.floor(p), u = p - k; ph += (hz[k] || 300) / 2 / OUT; out[i] *= (swell[k] * (1 - u) + (swell[k + 1] ?? 1) * u) * (open[k] * (1 - u) + (open[k + 1] ?? 0) * u) * (1 - rough * (0.5 + 0.5 * Math.cos(2 * Math.PI * ph))); }
-  onProgress(0.97); const audioOut = resample(polish(out), OUT, sr); onProgress(1);
+  onProgress(0.97); const audioOut = resample(polish(out, tone), OUT, sr); onProgress(1);
   const level = Float32Array.from(vol, (l, i) => clamp((l - top + 42) / 42, 0, 1) * open[i]);
   return { audio: audioOut, track: { step: 0.01, f0: Float32Array.from(hz, (f) => f || 200), level, mouth: level.map((l) => Math.min(1, l * 1.1)) } };
 }
