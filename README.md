@@ -31,6 +31,12 @@ On speakers it never heard (English and French) it kept 83% of the words, and 67
 
 **Credits.** The voice is that of the villagers by [Element Animation](https://www.youtube.com/@elementanimation), who have not endorsed this. Teacher: `VillagerElemAnim-v2` from [SyberGen/Minecraft-VModels](https://huggingface.co/SyberGen/Minecraft-VModels), listed as OpenRAIL by its uploader. Speech: LibriSpeech and Multilingual LibriSpeech (CC BY 4.0).
 
+### Studio's full voice
+
+Studio does not use the small network's sound. It runs the large model itself in the browser (`js/hd.js`, `model/studio/`, 183 MB, fetched once): clean the recording, work out what was said, pull it toward sounds the villagers really made, give it his melody, speak it, then match his tone. On two test clips the melody came out at 305 Hz moving 0.49 semitones per 10 ms; a real newsreader line measured 321 Hz and 0.47. The speech recogniser got 89% and 100% of the words. If it cannot load, Studio falls back to the small network.
+
+`sw.js` adds two headers GitHub Pages cannot send, so the browser may use several processor cores.
+
 ## How it works
 
 "Clearer words": `js/engine.js` cuts speech into one slice per vocal-cord pulse, re-spaces the slices to a new melody and re-colours them. The words live inside the slices, so they survive. The Hrmm slider travels between two measured voices in `js/profile.js`:
@@ -42,6 +48,6 @@ On speakers it never heard (English and French) it kept 83% of the words, and 67
 
 Only numbers are stored. No recordings, game audio or game artwork are included.
 
-`npm test` runs the engine tests. Third party: Three.js (MIT, `vendor/`), Pixelify Sans (OFL, `fonts/`).
+`npm test` runs the engine tests. Third party: Three.js (MIT, `vendor/`), ONNX Runtime Web (MIT, `vendor/ort/`), ContentVec via `lengyue233/content-vec-best` (`model/studio/content.*`), Pixelify Sans (OFL, `fonts/`).
 
 Fan project. Not an official Minecraft product, not approved by or associated with Mojang or Microsoft.

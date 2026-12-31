@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Analyzer, LiveEngine, renderStudio, encodeWav, N } from '../js/engine.js';
 import { AiEngine, renderAi } from '../js/ai.js';
+import { sing } from '../js/hd.js';
 import { readModel } from '../js/net.js';
 const SR = 48000;
 const bin = readFileSync(new URL('../model/villager.bin', import.meta.url)), model = readModel(bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.length));
@@ -61,4 +62,13 @@ test('on speakers, the AI villager does not answer himself', () => {
   const e = new AiEngine(SR, model), lead = SR * 2.5, v = vowel(140, 3), T = lead + v.length + SR * 2, y = new Float32Array(T), m = new Float32Array(128); e.start(true);
   for (let p = 0; p + 128 <= T; p += 128) { for (let j = 0; j < 128; j++) { const i = p + j; m[j] = (v[i - lead] || 0) + 0.6 * (y[i - 4000] || 0) + 0.25 * (y[i - 5130] || 0); } e.process(m, y.subarray(p, p + 128)); }
   assert.ok(rms(y.subarray(lead, lead + v.length)) > 0.004, 'talks'); assert.ok(rms(y.subarray(T - SR)) < 0.002, `silent after: ${rms(y.subarray(T - SR))}`);
+});
+
+test('the Studio melody is high, lively, and leaves silence alone', () => {
+  const n = 600, f0 = Float64Array.from({ length: n }, (_, i) => (i % 150 < 110 ? 120 + 6 * Math.sin(i / 9) : 0)), loud = Float64Array.from(f0, (f, i) => (f ? -20 + 4 * Math.sin(i / 11) : -70)), y = sing(f0, loud), on = [...y].filter((f) => f > 0).sort((a, b) => a - b);
+  const mid = on[on.length >> 1]; assert.ok(mid > 260 && mid < 360, `${mid}`); assert.ok(on.at(-20) / on[20] > 1.4, 'range'); assert.equal(y[130], 0); assert.ok(sing(new Float64Array(50), new Float64Array(50)).every((f) => f === 0));
+});
+test('every piece of the Studio voice is there, whole and small enough for GitHub', () => {
+  const src = readFileSync(new URL('../js/studio-worker.js', import.meta.url), 'utf8'), files = Function(`return ${src.match(/FILES = (\{.*?\})/)[1]}`)();
+  for (const [name, sizes] of Object.entries(files)) sizes.forEach((s, i) => { assert.equal(readFileSync(new URL(`../model/studio/${name}.${i}`, import.meta.url)).length, s, `${name}.${i}`); assert.ok(s < 5e7); });
 });

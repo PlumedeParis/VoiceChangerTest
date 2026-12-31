@@ -3,6 +3,9 @@ import { readModel } from './net.js';
 // The villager network. If it cannot be loaded, the page still works with the older voice engine.
 let model = null;
 const loading = fetch(new URL('../model/villager.bin', import.meta.url)).then(async (r) => { if (!r.ok) throw new Error(r.status); model = readModel(await r.arrayBuffer()); }).catch((e) => console.warn('Villager network not loaded, using the basic voice.', e));
+if ('serviceWorker' in navigator && !self.crossOriginIsolated) navigator.serviceWorker.register('./sw.js').then(() => navigator.serviceWorker.ready).then(() => { // once, before anything is started
+  if (!live && !busy && !tape && !input && !sessionStorage.getItem('cores')) { sessionStorage.setItem('cores', '1'); location.reload(); }
+}).catch(() => {});
 let scene = null;
 const $ = (id) => document.getElementById(id);
 const SR = 48000, MAX = 120;
@@ -54,7 +57,7 @@ $('sinkrow').hidden = !canSink;
 const REST = { level: 0, mouth: 0, f0: 103 };
 let ready = '';
 const brain = () => (document.querySelector('[name=brain]:checked').value === 'ai' ? model : null);
-const brainHint = () => { $('brainhint').textContent = document.querySelector('[name=brain]:checked').value === 'ai' ? 'Sounds most like a villager. A few words may blur.' : 'Every word comes through, but he sounds more like you.'; };
+const brainHint = () => { $('brainhint').textContent = document.querySelector('[name=brain]:checked').value === 'ai' ? 'Sounds most like a villager. Studio takes its time for the best voice.' : 'Every word comes through, but he sounds more like you.'; $('chatter').parentElement.hidden = document.querySelector('[name=brain]:checked').value === 'ai'; };
 const onSpeakers = () => document.querySelector('[name=ears]:checked').value === 'speakers';
 const earHint = () => { $('earhint').textContent = onSpeakers() ? 'He says hello first, to learn how your room echoes. Stay quiet for two seconds.' : 'Clearest sound and no waiting.'; };
 let live = null, busy = false, face = REST;
@@ -129,8 +132,9 @@ async function convert() {
   const fail = () => { worker = null; say('The villager could not finish that clip. Try a shorter one.', true); $('bar').style.width = 0; };
   worker.onerror = fail;
   worker.onmessage = ({ data: d }) => {
+    if (d.stage === 'fetch') say(`Fetching the full villager voice, only this once: ${Math.round(d.progress * d.mb)} of ${d.mb} MB`); else if (d.stage) say(d.progress < 0.24 ? 'He is listening to your words…' : d.progress < 0.95 ? 'He is saying it his way…' : 'Polishing…');
     if (d.progress != null) { $('bar').style.width = `${d.progress * 100}%`; return; }
-    output = { x: d.audio, sr: input.sr, track: d.track }; draw($('w-out'), output); $('play-out').disabled = false; $('save').disabled = false; $('bar').style.width = 0; say(`Ready: ${(d.audio.length / input.sr).toFixed(1)} s of villager.`); scene?.cheer(); worker.terminate(); worker = null;
+    output = { x: d.audio, sr: input.sr, track: d.track }; draw($('w-out'), output); $('play-out').disabled = false; $('save').disabled = false; $('bar').style.width = 0; say(d.basic ? 'Ready, but the full voice could not load here, so this is the simpler one.' : `Ready: ${(d.audio.length / input.sr).toFixed(1)} s of villager.`); scene?.cheer(); worker.terminate(); worker = null;
   };
   worker.postMessage({ audio: input.x, sr: input.sr, opts: { ...voice(), drawl: +$('drawl').value, chatter: $('chatter').checked }, model: brain() });
 }

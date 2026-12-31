@@ -1,0 +1,112 @@
+// Studio's full voice: the large villager model, run on the whole recording.
+// clean -> what was said (content) -> his melody (sing) -> his voice (voice) -> polish
+import { clamp, median } from './engine.js';
+import { makeFFT } from './echo.js';
+import { Ears, VillagerNet, Downsampler, RATE, STEP } from './net.js';
+
+const T = 500, SAMPLES = 80080, EDGE = 30, DIM = 768, OUT = 40000, HOP = OUT / 100;
+// Average loudness of a real villager in third-octave bands from 100 Hz, in dB.
+const TONE = [-18.2, -7.8, 0.1, 3.8, 8.4, 10.0, 6.7, 1.9, 1.4, -3.4, -5.1, -3.1, -2.5, -8.9, -9.2, -13.9, -22.3, -25.7, -24.7];
+const DEFAULTS = { pitch: 0, rasp: 1, drawl: 1, hum: 0 };
+const st = (f) => 12 * Math.log2(Math.max(f, 1) / 100);
+
+function blur(x, s) { // gaussian
+  const r = Math.ceil(s * 3), w = Float64Array.from({ length: 2 * r + 1 }, (_, i) => Math.exp(-0.5 * ((i - r) / s) ** 2)), t = w.reduce((a, b) => a + b), n = x.length;
+  return Float64Array.from(x, (_, i) => { let v = 0; for (let j = -r; j <= r; j++) v += w[j + r] * x[clamp(i + j, 0, n - 1)]; return v / t; });
+}
+const pick = (a, q) => { const s = Float64Array.from(a).sort(); return s[Math.min(s.length - 1, Math.floor(q * s.length))]; };
+
+// Your melody -> his: high, wide, stressed by loudness, swooping into words and drooping at the end of a phrase.
+export function sing(f0, loud, { base = 308, spread = 4, stress = 2, droop = 4, scoop = 3 } = {}) {
+  const n = f0.length, raw = Uint8Array.from(f0, (f) => (f > 0 ? 1 : 0)), v = raw.map((_, i) => median(raw, i, 2)), out = new Float64Array(n), known = []; for (let i = 0; i < n; i++) if (raw[i]) known.push(i);
+  if (known.length < 5) return out;
+  let l = new Float64Array(n); for (let i = 0, k = 0; i < n; i++) { while (k < known.length - 1 && known[k + 1] <= i) k++; const a = known[k], b = known[Math.min(k + 1, known.length - 1)], u = b > a ? clamp((i - a) / (b - a), 0, 1) : 0; l[i] = st(f0[a]) * (1 - u) + st(f0[b]) * u; }
+  l = blur(l.map((_, i) => median(l, i, 3)), 1.5);
+  const on = []; for (let i = 0; i < n; i++) if (v[i]) on.push(i); if (!on.length) return out;
+  const vals = on.map((i) => l[i]), m = pick(vals, 0.5), mean = vals.reduce((a, b) => a + b) / vals.length, sd = Math.max(1.2, Math.sqrt(vals.reduce((a, b) => a + (b - mean) ** 2, 0) / vals.length)), g = clamp(spread / sd, 1, 2.6);
+  const top = pick(loud, 0.95), e = blur(loud.map((x) => Math.max(x, top - 30)), 3), slow = blur(e, 35), o = l.map((x, i) => (x - m) * g + stress * clamp((e[i] - slow[i]) / 5, -1.5, 1.5));
+  const end = (a, b) => { const L = Math.min(30, Math.floor((b - a) / 3) + 1); for (let i = b - L; i <= b; i++) if (i >= 0) o[i] -= droop * ((i - b + L) / L) ** 1.6; };
+  let a = on[0]; for (let i = 1; i <= on.length; i++) if (i === on.length || on[i] - on[i - 1] > 20) { end(a, on[i - 1]); a = on[i]; }
+  for (let i = 0; i < n; i++) if (v[i] && !v[i - 1]) for (let k = i; k < Math.min(n, i + 9) && v[k]; k++) o[k] -= scoop * (1 - (k - i) / 9) ** 2;
+  const mid = pick(on.map((i) => o[i]), 0.5); for (const i of on) out[i] = clamp(base * 2 ** (11 * Math.tanh((o[i] - mid) / 11) / 12), 110, 620); return out;
+}
+
+function listen(audio, sr, model) { // 16 kHz sound, and pitch and loudness every 10 ms
+  const x = [], down = new Downsampler(sr), c = new Float64Array(1024); let lp = 0;
+  const pad = audio.length + sr * 0.05; for (let i = 0; i < pad; i += 1024) { for (let j = 0; j < 1024; j++) c[j] = audio[i + j] || 0; down.push(c, (s) => { lp += (s - lp) * 0.025; x.push(s - lp); }); } // rumble below 60 Hz goes
+  let pk = 1e-4; for (const v of x) pk = Math.max(pk, Math.abs(v)); const y = Float32Array.from(x, (v) => v * 0.7 / pk), F = Math.max(1, Math.ceil(audio.length / sr * 100));
+  const net = new VillagerNet(model), ears = new Ears(), w = new Float64Array(512), f0 = new Float64Array(F), loud = new Float64Array(F);
+  for (let i = -20; i < F + net.look; i++) {
+    const a = i * STEP - 256; let e = 0; for (let j = 0; j < 512; j++) { w[j] = y[a + j] || 0; e += w[j] * w[j]; } if (i >= 0 && i < F) loud[i] = 10 * Math.log10(e / 512 + 1e-10);
+    const [f, p] = net.pitch(ears.hear(w)); if (i >= net.look && p > 0.5) f0[i - net.look] = f;
+  }
+  return { y, f0, loud, F };
+}
+
+// Pull what was said toward the nearest sounds the real villagers made.
+function recall(f, mem, rate, k = 8) {
+  const { n, c, len } = mem, best = new Float64Array(k), id = new Int32Array(k);
+  for (let t = 0; t < f.length; t += DIM) {
+    let q = 0; for (let i = 0; i < DIM; i++) q += f[t + i] ** 2; best.fill(1e9);
+    for (let j = 0; j < n; j++) { let a = 0, b = 0, d = 0, e = 0; const o = j * DIM; for (let i = 0; i < DIM; i += 4) { a += f[t + i] * c[o + i]; b += f[t + i + 1] * c[o + i + 1]; d += f[t + i + 2] * c[o + i + 2]; e += f[t + i + 3] * c[o + i + 3]; }
+      const D = q + len[j] - 2 * (a + b + d + e); if (D < best[k - 1]) { let p = k - 1; while (p && best[p - 1] > D) { best[p] = best[p - 1]; id[p] = id[p - 1]; p--; } best[p] = D; id[p] = j; } }
+    let s = 0; const w = Array.from(best, (D) => { const v = 1 / Math.max(D, 1e-6) ** 2; s += v; return v; });
+    for (let i = 0; i < DIM; i++) { let v = 0; for (let p = 0; p < k; p++) v += w[p] * c[id[p] * DIM + i]; f[t + i] = f[t + i] * (1 - rate) + rate * v / s; }
+  }
+}
+export function readMemory(buf) { const [n, d] = new Uint32Array(buf, 0, 2), s = new Float32Array(buf, 8, n), q = new Int8Array(buf, 8 + n * 4), c = new Float32Array(n * d), len = new Float32Array(n); for (let j = 0; j < n; j++) { let e = 0; for (let i = 0; i < d; i++) { const v = c[j * d + i] = q[j * d + i] * s[j]; e += v * v; } len[j] = e; } return { n, c, len }; }
+
+// Cut into windows, joining where he is quietest.
+function windows(loud) {
+  const F = loud.length, w = []; let at = 0;
+  while (at < F) { let to = Math.min(F, at + T - 2 * EDGE); if (to < F) { let b = to; for (let i = to; i > to - 180; i--) if (loud[i] < loud[b] - 0.5) b = i; to = b; } w.push([at, to]); at = to; } return w;
+}
+
+function polish(x) {
+  const N = 4096, fft = makeFFT(N), re = new Float64Array(N), im = new Float64Array(N), P = new Float64Array(N / 2); // his average tone
+  for (let p = 0; p + N <= Math.max(x.length, N); p += N / 2) { im.fill(0); for (let i = 0; i < N; i++) re[i] = (x[p + i] || 0) * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / N)); fft(re, im, false); for (let k = 0; k < N / 2; k++) P[k] += re[k] ** 2 + im[k] ** 2; }
+  const hz = TONE.map((_, i) => 100 * 2 ** (i / 3)), have = hz.map((c) => { let s = 0, n = 0; for (let k = 1; k < N / 2; k++) { const f = k * OUT / N; if (f >= c * 0.84 && f < c * 1.19) { s += P[k]; n++; } } return 10 * Math.log10(s / Math.max(1, n) + 1e-14); });
+  const mid = have.slice(2, 15).reduce((a, b) => a + b) / 13, g = hz.map((_, i) => clamp(TONE[i] - (have[i] - mid), -9, 9)), s = g.map((v, i) => clamp((g[i - 1] ?? v) / 4 + v / 2 + (g[i + 1] ?? v) / 4, -9, 7));
+  const gain = new Float64Array(N / 2 + 1); for (let k = 0; k <= N / 2; k++) { const f = k * OUT / N, u = 3 * Math.log2(Math.max(f, 1) / 100), i = clamp(Math.floor(u), 0, s.length - 2), d = u < 0 ? Math.max(-25, s[0] + 14 * u / 2) : s[i] + (s[i + 1] - s[i]) * clamp(u - i, 0, 1); gain[k] = 10 ** (d / 20); }
+  const y = new Float32Array(x.length), H = N / 4;
+  for (let p = -N; p < x.length; p += H) { im.fill(0); const w = (i) => 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N); for (let i = 0; i < N; i++) re[i] = (x[p + i] || 0) * w(i); fft(re, im, false); for (let k = 0; k < N; k++) { const q = gain[k <= N / 2 ? k : N - k]; re[k] *= q; im[k] *= q; } fft(re, im, true); for (let i = 0; i < N; i++) if (p + i >= 0 && p + i < y.length) y[p + i] += re[i] * w(i) / 1.5; }
+  const L = 1200, e = new Float64Array(y.length); let sum = 0; for (let i = 0; i < y.length + L / 2; i++) { sum += (y[i] || 0) ** 2 - (y[i - L] || 0) ** 2; if (i >= L / 2) e[i - L / 2] = Math.sqrt(Math.max(0, sum) / L) + 1e-6; }
+  const ref = pick(e.filter((_, i) => i % 200 === 0), 0.9); let pk = 1e-6; for (let i = 0; i < y.length; i++) { y[i] *= clamp((ref / Math.max(e[i], ref * 0.05)) ** 0.35, 0.7, 1.6); pk = Math.max(pk, Math.abs(y[i])); }
+  for (let i = 0; i < y.length; i++) y[i] = Math.tanh(y[i] / pk * 1.6) * 0.95; return y;
+}
+function resample(x, from, to) {
+  if (from === to) return x; const n = Math.round(x.length * to / from), y = new Float32Array(n), c = Math.min(1, to / from) * 0.96, L = Math.ceil(16 / c);
+  for (let i = 0; i < n; i++) { const p = i * from / to, a = Math.floor(p); let s = 0; for (let j = a - L + 1; j <= a + L; j++) { const u = p - j, h = u ? Math.sin(Math.PI * c * u) / (Math.PI * u) : c; if (j >= 0 && j < x.length) s += x[j] * h * (0.5 + 0.5 * Math.cos(Math.PI * u / (L + 1))); } y[i] = s; } return y;
+}
+
+// parts: { ort, open(name), memory } - open gives a model session; only one is held at a time, for phones
+export async function renderHd(audio, sr, model, parts, opts = {}, onProgress = () => {}) {
+  const q = { ...DEFAULTS, ...opts }, { ort } = parts, { y, f0, loud, F } = listen(audio, sr, model); onProgress(0.04);
+  const feats = new Float32Array(F * DIM), W = windows(loud), steps = W.length * 1.25; let done = 0;
+  const content = await parts.open('content');
+  for (const [a, b] of W) { // what was said, one vector every 20 ms, used twice
+    const x = new Float32Array(SAMPLES), s0 = (a - EDGE) * STEP; for (let i = 0; i < SAMPLES; i++) x[i] = y[s0 + i] || 0;
+    const r = (await content.run({ audio: new ort.Tensor('float32', x, [1, SAMPLES]) })).feats.data.slice(); recall(r, parts.memory, 0.35);
+    for (let i = a; i < b; i++) { const j = (i - a + EDGE) >> 1; feats.set(r.subarray(j * DIM, (j + 1) * DIM), i * DIM); }
+    done += 0.25; onProgress(0.04 + 0.9 * done / steps);
+  }
+  await content.release(); const voice = await parts.open('voice');
+  // his timeline: `drawl` times as long as yours
+  const N = Math.max(1, Math.round(F * q.drawl)), from = (i) => Math.min(F - 1, Math.floor(i / q.drawl)), tune = sing(f0, loud), hz = Float32Array.from({ length: N }, (_, i) => tune[from(i)] * 2 ** (q.pitch / 12)), vol = Float64Array.from({ length: N }, (_, i) => loud[from(i)]);
+  const out = new Float32Array(N * HOP), top = pick(loud, 0.95), X = 200;
+  for (const [a, b] of windows(vol)) {
+    const f = new Float32Array(T * DIM), h = new Float32Array(T), c = new BigInt64Array(T).fill(1n), z = new Float32Array(192 * T);
+    for (let i = 0; i < T; i++) { const s = clamp(a - EDGE + i, 0, N - 1), k = from(s); f.set(feats.subarray(k * DIM, (k + 1) * DIM), i * DIM); if (a - EDGE + i === s) h[i] = hz[s]; if (h[i]) { const m = 1127 * Math.log(1 + h[i] / 700), lo = 1127 * Math.log(1 + 50 / 700), hi = 1127 * Math.log(1 + 1100 / 700); c[i] = BigInt(Math.round(clamp((m - lo) * 254 / (hi - lo) + 1, 1, 255))); } }
+    for (let i = 0; i < z.length; i++) z[i] = Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
+    const v = (await voice.run({ feats: new ort.Tensor('float32', f, [1, T, DIM]), coarse: new ort.Tensor('int64', c, [1, T]), f0: new ort.Tensor('float32', h, [1, T]), noise: new ort.Tensor('float32', z, [1, 192, T]) })).audio.data;
+    const s = a * HOP, e = b * HOP; for (let i = Math.max(0, s - X); i < Math.min(out.length, e + X); i++) out[i] += v[i - s + EDGE * HOP] * (a ? clamp((i - s + X) / (2 * X), 0, 1) : 1) * (b < N ? clamp((e + X - i) / (2 * X), 0, 1) : 1);
+    done += 1; onProgress(Math.min(0.94, 0.04 + 0.9 * done / (steps * q.drawl)));
+  }
+  await voice.release();
+  // silence where you were silent, and gravel when asked
+  const open = blur(vol.map((l) => clamp((l - top + 48) / 10, 0, 1)), 2), rough = clamp(q.rasp - 1, 0, 1) * 0.55; let ph = 0;
+  for (let i = 0; i < out.length; i++) { const p = i / HOP, k = Math.floor(p), u = p - k; ph += (hz[k] || 300) / 2 / OUT; out[i] *= (open[k] * (1 - u) + (open[k + 1] ?? 0) * u) * (1 - rough * (0.5 + 0.5 * Math.cos(2 * Math.PI * ph))); }
+  const audioOut = resample(polish(out), OUT, sr); onProgress(1);
+  const level = Float32Array.from(vol, (l, i) => clamp((l - top + 42) / 42, 0, 1) * open[i]);
+  return { audio: audioOut, track: { step: 0.01, f0: Float32Array.from(hz, (f) => f || 200), level, mouth: level.map((l) => Math.min(1, l * 1.1)) } };
+}
