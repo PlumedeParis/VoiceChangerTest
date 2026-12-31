@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#160b1f">
+<meta name="theme-color" content="#1b1310">
 <title>Hrmm: villager voice changer</title>
 <meta name="description" content="Talk like a Minecraft villager, live or as a finished recording. Runs in your browser.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 10' shape-rendering='crispEdges'><path fill='%23bd8b72' d='M0 0h8v10H0z'/><path fill='%23412c23' d='M1 3h6v1H1z'/><path fill='%23fff' d='M1 4h1v1H1zM6 4h1v1H6z'/><path fill='%23127a2c' d='M2 4h1v1H2zM5 4h1v1H5z'/><path fill='%239c6a54' d='M3 5h2v4H3z'/></svg>">
-<link rel="stylesheet" href="style.css?v=0.6.0">
+<link rel="stylesheet" href="style.css?v=0.7.0">
 </head>
 <body>
-<span id="version">v0.6.0</span>
+<span id="version">v0.7.0</span>
 <div id="stage">
   <canvas id="world" role="img" aria-label="A villager in a blocky village, moving along with your voice"></canvas>
   <h1>Hrmm</h1>
@@ -66,9 +66,7 @@
   </section>
   <p id="status" role="status"></p>
 
-  <h2 id="who">Who is talking</h2>
-  <div id="jobs" role="radiogroup" aria-labelledby="who"></div>
-
+  <h2>His voice</h2>
   <div class="tune">
     <div id="brain" class="pair" role="radiogroup" aria-label="Which voice?">
       <label><input type="radio" name="brain" value="ai" checked> AI villager</label>
@@ -85,6 +83,6 @@
   </div>
   <footer>Your voice never leaves this browser. Fan project: not an official Minecraft product, not approved by or associated with Mojang or Microsoft.</footer>
 </main>
-<script type="module" src="js/app.js?v=0.6.0"></script>
+<script type="module" src="js/app.js?v=0.7.0"></script>
 </body>
 </html>

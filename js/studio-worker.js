@@ -1,9 +1,10 @@
 import { renderStudio, grunting } from './engine.js';
 import { renderAi } from './ai.js';
 import { renderHd, readMemory } from './hd.js';
-import { STORE, FILES, TOTAL, place } from './voice-store.js';
+import { STORE, FILES, FULL, TOTAL, place, forgetOld } from './voice-store.js';
 
 async function fetchVoice(tell) {
+  await forgetOld().catch(() => {});
   const store = await caches.open(STORE).catch(() => null), spare = {}; let got = 0;
   for (const [name, sizes] of Object.entries(FILES)) for (let i = 0; i < sizes.length; i++) {
     const url = place(name, i); if (await store?.match(url)) { got += sizes[i]; continue; }
@@ -13,7 +14,11 @@ async function fetchVoice(tell) {
     if (at !== sizes[i]) throw new Error(`${url} is incomplete`);
     got += at; await store?.put(url, new Response(bytes)).catch(() => { spare[url] = bytes; }); if (!store) spare[url] = bytes;
   }
-  return async (name) => { const all = new Uint8Array(FILES[name].reduce((a, b) => a + b)); let at = 0; for (let i = 0; i < FILES[name].length; i++) { const url = place(name, i); all.set(spare[url] ?? new Uint8Array(await (await store.match(url)).arrayBuffer()), at); at += FILES[name][i]; } return all; };
+  return async (name) => { // unzip straight into place, one piece at a time, to stay light on phones
+    let i = 0; const zipped = new ReadableStream({ async pull(c) { if (i === FILES[name].length) return c.close(); const url = place(name, i++); c.enqueue(spare[url] ?? new Uint8Array(await (await store.match(url)).arrayBuffer())); } }, { highWaterMark: 0 });
+    const all = new Uint8Array(FULL[name]), from = zipped.pipeThrough(new DecompressionStream('gzip')).getReader(); let at = 0;
+    for (;;) { const { done, value } = await from.read(); if (done) break; all.set(value, at); at += value.length; } if (at !== all.length) throw new Error(`${name} did not unzip fully`); return all;
+  };
 }
 async function full({ audio, sr, opts, model }) {
   const read = await fetchVoice((p) => postMessage({ stage: 'fetch', progress: p, mb: Math.round(TOTAL / 1e6) }));

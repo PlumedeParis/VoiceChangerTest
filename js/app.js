@@ -1,6 +1,6 @@
 import { encodeWav } from './engine.js';
 import { readModel } from './net.js';
-import { stored, remove, TOTAL } from './voice-store.js';
+import { stored, remove, forgetOld, TOTAL } from './voice-store.js';
 // The villager network. If it cannot be loaded, the page still works with the older voice engine.
 let model = null;
 const loading = fetch(new URL('../model/villager.bin', import.meta.url)).then(async (r) => { if (!r.ok) throw new Error(r.status); model = readModel(await r.arrayBuffer()); }).catch((e) => console.warn('Villager network not loaded, using the basic voice.', e));
@@ -10,14 +10,7 @@ if ('serviceWorker' in navigator && !self.crossOriginIsolated) navigator.service
 let scene = null;
 const $ = (id) => document.getElementById(id);
 const SR = 48000, MAX = 120;
-const JOBS = [ // name, outfit, voice
-  ['Villager', 'plain', { hum: 0.1, pitch: 0, rasp: 1 }],
-  ['Librarian', 'librarian', { hum: 0, pitch: 1, rasp: 0.4 }],
-  ['Blacksmith', 'smith', { hum: 0.1, pitch: -5, rasp: 1.8 }],
-  ['Farmer', 'farmer', { hum: 0.42, pitch: -1.5, rasp: 1.3 }],
-  ['Nitwit', 'nitwit', { hum: 1, pitch: 0, rasp: 1 }],
-  ['Baby', 'baby', { hum: 0.1, pitch: 7, rasp: 0.4 }], // the game plays babies at 1.5x
-];
+const VOICE = { hum: 0.1, pitch: 0, rasp: 1 }; // where the sliders start
 const say = (t, bad) => { $('status').textContent = t; $('status').classList.toggle('bad', !!bad); };
 
 // --- microphone -------------------------------------------------------------
@@ -154,7 +147,7 @@ function draw(c, clip, head = 0) {
       block(g, i * B, f, l, c.height, B, past ? '#ffd84a' : '#8cf03c');
     } else {
       let p = 0; const a = Math.floor(i * clip.x.length / n), b = Math.floor((i + 1) * clip.x.length / n); for (let j = a; j < b; j += 4) p = Math.max(p, Math.abs(clip.x[j]));
-      const h = Math.max(1, Math.round(p * 10)) * 4; g.fillStyle = past ? '#ffd84a' : '#cbbfe0'; g.fillRect(i * B + 1, c.height / 2 - h, B - 2, h * 2);
+      const h = Math.max(1, Math.round(p * 10)) * 4; g.fillStyle = past ? '#ffd84a' : '#d9c4a8'; g.fillRect(i * B + 1, c.height / 2 - h, B - 2, h * 2);
     }
   }
 }
@@ -206,28 +199,10 @@ $('ai-delete').onclick = async () => {
   $('ai-result').textContent = left === 0 ? 'Deleted. The page looked again and found none of it left.' : 'Some of it could not be deleted. Close other tabs of this site and try again.'; $('ai-result').classList.toggle('bad', left !== 0);
   if (working) say('Stopped, because the AI was deleted.');
 };
-$('ai-site').textContent = location.hostname; showStored();
+$('ai-site').textContent = location.hostname; forgetOld().catch(() => {}); showStored();
 
-function portrait(c, job) {
-  const g = c.getContext('2d'), p = (col, x, y, w = 1, h = 1) => { g.fillStyle = col; g.fillRect(x, y, w, h); }, y = job === 'baby' ? 4 : 2;
-  p('#eba672', 2, y, 8, 10); p('#cd8451', 2, y + 7, 8, 3); p('#3a261c', 3, y + 4, 6); p('#fff', 3, y + 5, 2, 2); p('#fff', 7, y + 5, 2, 2); p('#16a02a', 4, y + 5, 1, 2); p('#16a02a', 7, y + 5, 1, 2); p('#b56a38', 5, y + 6, 2, 4);
-  const robe = { plain: '#7f5d55', librarian: '#e8e2d2', smith: '#574a42', farmer: '#94734a', nitwit: '#4b8b45', baby: '#7f5d55' }[job]; p(robe, job === 'baby' ? 3 : 1, y + 10, job === 'baby' ? 6 : 10, 5);
-  if (job === 'librarian') { p('#9b3127', 1, 0, 10); p('#efe6cc', 2, 1, 8); p('#9b3127', 1, 2, 10); p('#d8a93a', 2, y + 6, 3); p('#d8a93a', 7, y + 6, 3); }
-  if (job === 'smith') { p('#1a1a1a', 2, y + 3, 8); p('#1a1a1a', 7, y + 5, 2, 2); }
-  if (job === 'farmer') { p('#d8b75a', 3, 0, 6, 2); p('#c9a548', 0, 2, 12); }
-}
 function keep(k, v) { try { return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v); } catch { return null; } }
-let outfit = 'plain';
-function choose(i, first) {
-  const [, job, v] = JOBS[i]; outfit = job; [...$('jobs').children].forEach((b, j) => { b.setAttribute('aria-checked', j === i); b.tabIndex = j === i ? 0 : -1; });
-  for (const k in v) { $(k).value = v[k]; paint(k); } scene?.dress(job); keep('hrmm-job', i); if (!first) { send(); convert(); }
-}
-JOBS.forEach(([name, job], i) => {
-  const b = document.createElement('button'), c = document.createElement('canvas'); c.width = 12; c.height = 15; portrait(c, job); b.setAttribute('role', 'radio'); b.append(c, name); b.onclick = () => choose(i);
-  b.onkeydown = (e) => { const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (d) { e.preventDefault(); const n = (i + d + JOBS.length) % JOBS.length; choose(n); $('jobs').children[n].focus(); } };
-  $('jobs').append(b);
-});
-choose(JOBS[+keep('hrmm-job')] ? +keep('hrmm-job') : 0, true); paint('drawl');
+for (const k in VOICE) { $(k).value = VOICE[k]; paint(k); } paint('drawl');
 
 if (keep('hrmm-ears') === 'headphones') document.querySelector('[value=headphones]').checked = true;
 if (keep('hrmm-brain') === 'clear') document.querySelector('[value=clear]').checked = true;
@@ -249,7 +224,7 @@ addEventListener('drop', (e) => { e.preventDefault(); const f = e.dataTransfer.f
 // --- stage --------------------------------------------------------------------
 const sense = () => ({ level: face.level || 0, mouth: face.mouth || 0, pitch: tone(face.f0) * 2 - 0.9, busy: !!worker });
 // The page works without 3D; a browser that lacks it just gets the plain sky.
-import('./scene.js').then((m) => { scene = m.startScene($('world'), sense); scene.dress(outfit); scene.dusk(!$('studio').hidden); }).catch((e) => console.warn('No 3D scene:', e.message));
+import('./scene.js').then((m) => { scene = m.startScene($('world'), sense); scene.dusk(!$('studio').hidden); }).catch((e) => console.warn('No 3D scene:', e.message));
 const rib = $('ribbon'), rg = rib.getContext('2d'), past = Array(90).fill(null); let tickAt = 0;
 (function roll(now) {
   requestAnimationFrame(roll); if (now - tickAt < 33) return; tickAt = now;
