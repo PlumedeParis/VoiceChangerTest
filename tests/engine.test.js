@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Analyzer, LiveEngine, renderStudio, encodeWav, N } from '../js/engine.js';
 import { AiEngine, renderAi } from '../js/ai.js';
+import { tidy, sentences } from '../js/say.js';
 import { FILES, place } from '../js/voice-store.js';
-import { sing, perform } from '../js/hd.js';
+import { sing, perform, meet, shapeMouth } from '../js/hd.js';
 import { readModel } from '../js/net.js';
 const SR = 48000;
 const bin = readFileSync(new URL('../model/villager.bin', import.meta.url)), model = readModel(bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.length));
@@ -79,4 +80,15 @@ test('words are acted: a long one is held, a punchy one drops, a question rises'
   const p = perform(f0, loud), rise = (a, b) => 12 * Math.log2(p.hz[b] / p.hz[a]);
   assert.ok(p.hold[65] > 1.15, `held ${p.hold[65]}`); assert.ok(p.hold[200] < 1.05); assert.ok(rise(192, 208) < -3, `drop ${rise(192, 208)}`); assert.ok(rise(355, 382) > 3, `rise ${rise(355, 382)}`); assert.ok(p.hz.every(Number.isFinite));
   const calm = perform(f0, loud, { act: 0 }); assert.ok(calm.hold.every((h) => Math.abs(h - 1) < 1e-9));
+});
+test('typed words are cleaned and cut into sentences without losing any', () => {
+  assert.equal(tidy('  Oh… une   porte — « Boum » 🎉'), 'Oh... une porte - " Boum "'); assert.equal(tidy('🎉 !!'), '');
+  assert.deepEqual(sentences('Oh, a door! Donk. Who is there?'), ['Oh, a door!', 'Donk.', 'Who is there?']);
+  const long = Array.from({ length: 90 }, (_, i) => `mot${i}`).join(' '), cut = sentences(long); assert.ok(cut.every((s) => s.length <= 221)); assert.equal(cut.join(' '), long + '.');
+});
+test('French: the melody meets halfway and mouth shaping stays finite, in time, and follows the speaker', () => {
+  const F = 100, f0 = new Float64Array(F).fill(120), loud = new Float64Array(F).fill(-20), line = Array.from({ length: F }, (_, i) => i); assert.ok(Math.abs(meet(new Float64Array(F).fill(400), f0)[50] - Math.sqrt(400 * 265)) < 0.5);
+  const saw = (f, sr, n, bright) => Float32Array.from({ length: n }, (_, i) => { let s = 0; for (let h = 1; h * f < 6000; h++) s += Math.sin(2 * Math.PI * f * h * i / sr) / h * (bright(i / n) && h * f > 1500 ? 6 : 1); return s * 0.1; });
+  const his = saw(265, 40000, F * 400, () => false), yours = saw(120, 16000, F * 160, (u) => u > 0.5), y = shapeMouth(his, yours, f0, loud, line); assert.equal(y.length, his.length); assert.ok(y.every(Number.isFinite));
+  const high = (x, a, b) => { let d = 0, e = 0; for (let i = a; i < b; i++) { d += (x[i] - x[i - 1]) ** 2; e += x[i] ** 2; } return d / e; }; assert.ok(high(y, 24000, 36000) > 1.5 * high(y, 4000, 16000), 'the bright half gets brighter');
 });

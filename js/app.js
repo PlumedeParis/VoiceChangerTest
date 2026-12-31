@@ -1,6 +1,6 @@
 import { encodeWav } from './engine.js';
 import { readModel } from './net.js';
-import { stored, remove, forgetOld, TOTAL } from './voice-store.js';
+import { stored, remove, forgetOld, sizeOf, SPEECH, TOTAL } from './voice-store.js';
 // The villager network. If it cannot be loaded, the page still works with the older voice engine.
 let model = null;
 const loading = fetch(new URL('../model/villager.bin', import.meta.url)).then(async (r) => { if (!r.ok) throw new Error(r.status); model = readModel(await r.arrayBuffer()); }).catch((e) => console.warn('Villager network not loaded, using the basic voice.', e));
@@ -121,6 +121,24 @@ function load(x, sr, name) {
   for (let i = 0; i < x.length; i++) x[i] *= 0.7 / pk;
   input = { x, sr }; take = name; $('trade').hidden = false; draw($('w-in'), input); convert();
 }
+// Typed words: a plain voice says them first, and that clip goes through the same steps as a recording.
+const lang = () => document.querySelector('[name=lang]:checked').value;
+function speakWords() {
+  const text = $('words').value.trim(); if (!text || busy || tape) return;
+  if (deleted && !confirm(`You deleted the AI. Download the speaking part again (${MB(sizeOf(SPEECH))})?`)) return say('Nothing was downloaded.');
+  stopPlay(); worker?.terminate(); $('bar').style.width = 0; const w = worker = new Worker(new URL('./studio-worker.js', import.meta.url), { type: 'module' }); $('say').disabled = true; say('He is reading your words…');
+  const end = () => { w.terminate(); if (worker === w) worker = null; canSay(); }, fail = () => { end(); say('Those words could not be spoken here. Check your connection and try again.', true); }; w.onerror = fail;
+  w.onmessage = ({ data: d }) => {
+    if (d.failed) return fail(); if (d.stage === 'fetch') return say(`Fetching the speaking part, only this once: ${Math.round(d.progress * d.mb)} of ${d.mb} MB`); if (d.stage) return say(`Reading your words: ${Math.round(d.progress * 100)}%`);
+    end(); deleted = false; showStored(); load(d.audio.subarray(0, MAX * d.sr), d.sr, 'villager-says');
+  };
+  w.postMessage({ text, lang: lang() });
+}
+const canSay = () => { $('say').disabled = !/[\p{L}\p{N}]/u.test($('words').value); };
+$('words').oninput = canSay; $('say').onclick = speakWords;
+$('words').onkeydown = (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !$('say').disabled) { e.preventDefault(); speakWords(); } };
+const langHint = () => { $('words').lang = lang(); $('words').placeholder = lang() === 'fr' ? 'Ou écris ce qu’il doit dire' : 'Or type what he should say'; };
+for (const r of document.querySelectorAll('[name=lang]')) r.onchange = () => { keep('hrmm-lang', r.value); langHint(); if (brain()) convert(); };
 async function convert() {
   if (!input) return;
   if (deleted && brain() && !confirm(`You deleted the AI. Download it again (${MB(TOTAL)})?`)) return say('Nothing was downloaded. Choose "Clearer words" to convert without the AI.');
@@ -134,7 +152,7 @@ async function convert() {
     if (d.progress != null) { $('bar').style.width = `${d.progress * 100}%`; return; }
     output = { x: d.audio, sr: input.sr, track: d.track }; draw($('w-out'), output); showStored(); $('play-out').disabled = false; $('save').disabled = false; $('bar').style.width = 0; say(d.basic ? 'Ready, but the full voice could not load here, so this is the simpler one.' : `Ready: ${(d.audio.length / input.sr).toFixed(1)} s of villager.`); scene?.cheer(); worker.terminate(); worker = null;
   };
-  worker.postMessage({ audio: input.x, sr: input.sr, opts: { ...voice(), drawl: +$('drawl').value, act: +$('act').value, chatter: $('chatter').checked }, model: brain() });
+  worker.postMessage({ audio: input.x, sr: input.sr, opts: { ...voice(), drawl: +$('drawl').value, act: +$('act').value, lang: lang(), chatter: $('chatter').checked }, model: brain() });
 }
 // Your clip shows loudness; the villager's shows his tune, block by block.
 function draw(c, clip, head = 0) {
@@ -194,7 +212,7 @@ async function showStored() {
   const n = await stored().catch(() => 0); $('ai-size').textContent = n ? `On this device: ${MB(n)}` : 'On this device: 0 MB'; $('ai-delete').disabled = !n; return n;
 }
 $('ai-delete').onclick = async () => {
-  if (!confirm(`Delete the AI from this device? Using it in Studio again will download ${MB(TOTAL)}.`)) return;
+  if (!confirm(`Delete the AI from this device? Using it in Studio again will download ${MB(TOTAL)}, plus ${MB(sizeOf(SPEECH) - sizeOf(['engine']))} if you type words.`)) return;
   const working = !!worker; worker?.terminate(); worker = null; $('bar').style.width = 0; $('ai-delete').disabled = true;
   const left = await remove().catch(() => -1); await showStored(); deleted = left === 0; $('ai-check').hidden = false; $('ai-check').open = true;
   $('ai-result').textContent = left === 0 ? 'Deleted. The page looked again and found none of it left.' : 'Some of it could not be deleted. Close other tabs of this site and try again.'; $('ai-result').classList.toggle('bad', left !== 0);
@@ -207,7 +225,8 @@ for (const k in VOICE) { $(k).value = VOICE[k]; paint(k); } paint('drawl'); pain
 
 if (keep('hrmm-ears') === 'headphones') document.querySelector('[value=headphones]').checked = true;
 if (keep('hrmm-brain') === 'clear') document.querySelector('[value=clear]').checked = true;
-earHint(); brainHint();
+if (keep('hrmm-lang') === 'fr') document.querySelector('[value=fr]').checked = true;
+earHint(); brainHint(); langHint(); canSay();
 
 const tabs = ['live', 'studio'];
 function show(t) {

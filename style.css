@@ -1,5 +1,6 @@
-@font-face { font-family: Pix; src: url(fonts/pixelify-sans-latin-400-normal.woff2); font-weight: 400; font-display: swap; }
-@font-face { font-family: Pix; src: url(fonts/pixelify-sans-latin-700-normal.woff2); font-weight: 700; font-display: swap; }
+/* Pixelify without its digits: its 5 looks like an 8. Numbers use the plain monospace font. */
+@font-face { font-family: Pix; src: url(fonts/pixelify-sans-latin-400-normal.woff2); font-weight: 400; font-display: swap; unicode-range: U+0-2F, U+3A-10FFFF; }
+@font-face { font-family: Pix; src: url(fonts/pixelify-sans-latin-700-normal.woff2); font-weight: 700; font-display: swap; unicode-range: U+0-2F, U+3A-10FFFF; }
 :root { --bg: #1b1310; --bg2: #2f211b; --well: #130d0a; --line: #54392b; --edge: #a86f3f; --edge2: #5d3a22; --ink: #0c0705; --text: #fff6e9; --dim: #d9c4ae; --gold: #ffd84a; --em: #17b357; --xp: #8cf03c; color-scheme: dark; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -73,3 +74,8 @@ body.drag main { outline: 6px dashed var(--gold); }
 /* longer texts in a plain font: the pixel letters are for headings and buttons */
 .hint, #ai-check li, footer { font-family: system-ui, sans-serif; font-size: .95rem; line-height: 1.45; }
 #version { border: 0; box-shadow: 4px 0 var(--ink), -4px 0 var(--ink), 0 4px var(--ink), 0 -4px var(--ink); }
+
+#lang { margin-bottom: 12px; }
+#type { display: flex; gap: 12px; align-items: stretch; margin: 4px 0 16px; }
+#words { flex: 1; min-width: 0; margin: 4px; padding: 10px 12px; resize: vertical; font: 400 1rem/1.4 system-ui, sans-serif; color: var(--text); background: var(--well); border: 2px solid var(--line); border-radius: 0; box-shadow: 4px 0 var(--ink), -4px 0 var(--ink), 0 4px var(--ink), 0 -4px var(--ink); }
+#words::placeholder { color: var(--dim); opacity: 1; }

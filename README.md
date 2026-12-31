@@ -3,7 +3,7 @@
 Talk like a Minecraft villager, entirely in the browser.
 
 - **Instant**: hear yourself live, about 42 ms of processing (67 ms with the AI voice) plus your device's own delay.
-- **Studio**: record or open a clip (up to 2 minutes). It hears the whole clip first, shapes the melody of every phrase, and exports a WAV.
+- **Studio**: record or open a clip (up to 2 minutes). It hears the whole clip first, shapes the melody of every phrase, and exports a WAV. You can also type what he should say, and choose English or French.
 
 ## Put it on GitHub Pages
 
@@ -48,6 +48,10 @@ Studio does not use the small network's sound. It runs the large model itself in
 
 Only numbers are stored. No recordings, game audio or game artwork are included.
 
-`npm test` runs the engine tests. Third party: Three.js (MIT, `vendor/`), ONNX Runtime Web (MIT, `vendor/ort/`), ContentVec via `lengyue233/content-vec-best` (`model/studio/content.*`), Pixelify Sans (OFL, `fonts/`).
+**French.** The villager model only learned from English villagers. For French, Studio skips the English sound memory, stays closer to your own melody, acts more gently, and moves his mouth like yours (`shapeMouth` in `js/hd.js`). It needs no extra download.
+
+**Typed words** (`js/say.js`) are read by a small speech model (57 MB, fetched only when first used), and that clip then goes through the same steps as a recording. If you publish the result, say that the voice is computer-made; the model's licence asks for it.
+
+`npm test` runs the engine tests. Third party: Three.js (MIT, `vendor/`), ONNX Runtime Web (MIT, `vendor/ort/`), ContentVec via `lengyue233/content-vec-best` (`model/studio/content.*`), Supertonic 2 by Supertone Inc. (OpenRAIL-M, `model/studio/say-*`, changed: weights stored in 8 bits; licence and use restrictions in `model/studio/SPEECH-LICENSE.txt`), Pixelify Sans (OFL, `fonts/`).
 
 Fan project. Not an official Minecraft product, not approved by or associated with Mojang or Microsoft.
