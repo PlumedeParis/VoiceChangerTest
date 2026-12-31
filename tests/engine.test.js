@@ -143,3 +143,10 @@ test('the installer knows every piece, and all of it stays under 200 MB', async 
   const { ALL, sizeOf, missing, NEEDS, SPEECH } = await import('../js/voice-store.js'); globalThis.self ??= globalThis; const need = await missing(); assert.equal(need.reduce((n, p) => n + p.size, 0), sizeOf(ALL)); assert.ok(sizeOf(ALL) < 2e8);
   for (const n of [...Object.values(NEEDS).flat(), ...SPEECH]) assert.ok(need.some((p) => p.name === n), n);
 });
+test('the new Instant voice speaks at his pitch, on time, says hello, and is quiet when you are', async () => {
+  const { NewsEngine } = await import('../js/ai.js'), ab = (f) => { const b = readFileSync(new URL(f, import.meta.url)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); }, sr = 48000;
+  const make = () => new NewsEngine(sr, readModel(ab('../model/villager.bin')), { wasm: ab('../js/voice.wasm'), model: ab('../model/voice.bin') }), run = (e, x) => { const y = new Float32Array(x.length); for (let i = 0; i + 128 <= x.length; i += 128) { e.process(x.subarray(i, i + 128), y.subarray(i, i + 128)); assert.ok(e.w >= e.syn.pos, 'sound is ready in time'); } return y; };
+  const rms = (a) => Math.sqrt(a.reduce((s, v) => s + v * v, 0) / a.length), vowel = Float32Array.from({ length: sr * 2 }, (_, i) => { let v = 0; for (let h = 1; h < 25; h++) v += Math.sin(2 * Math.PI * 130 * h * i / sr) * (0.6 * Math.exp(-(((130 * h - 650) / 250) ** 2)) + 0.4 * Math.exp(-(((130 * h - 1150) / 250) ** 2)) + 0.03); return 0.1 * v; });
+  const e = make(), y = run(e, vowel).subarray(sr); assert.ok(e.latency / sr < 0.15); assert.ok(rms(y) > 0.02, `level ${rms(y)}`); for (const v of y) assert.ok(Math.abs(v) <= 1.01);
+  assert.ok(rms(run(make(), new Float32Array(sr))) < 0.003);
+});

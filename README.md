@@ -17,14 +17,17 @@ Settings → Pages → Source: *Deploy from a branch* → pick the branch and `/
 
 `model/villager.bin` (1.4 MB, 1.36 million weights) is a small neural network that does one thing: hear speech and say how a villager would sound. It runs in plain JavaScript in your browser (`js/net.js`, `js/ai.js`); your voice is never sent anywhere. If it cannot load, the page falls back to the older engine.
 
-It learned by copying the large Studio model: first 1,200 clips of English and French speech, then 640 (mostly English) in Studio's current voice. Instant is meant for English for now. Eleven English clips, live mode, old lesson against new:
+It learned by copying the large Studio model: first 1,200 clips of English and French speech, then 640 (mostly English) in Studio's current voice.
 
-| | before 0.12.0 | now | the real newsreader or Studio |
-|---|---|---|---|
-| usual pitch | 198 Hz | **251 Hz** | about 260 Hz |
-| tone, average error | 3.8 dB | **2.5 dB** | 1.4 dB |
-| words a speech recogniser got right | 77% | **80%** | |
-| voice likeness (0-1) | 0.89 | 0.88 | 0.91 |
+**The Instant voice** (since 0.18.0). The small network above now only finds your pitch. The sound comes from a second network, `model/voice.bin` (5.9 MB, 5.9 million weights), run by `js/voice.js` and `engine/voice.c`. It listens 80 ms ahead and shapes a hum and a hiss into his voice, so nothing is stretched or glued together any more. It learned from 2,100 clips said by Studio, with a second network judging whether it sounded real. Instant is meant for English for now. Eleven English clips, live mode:
+
+| | before | now |
+|---|---|---|
+| words a speech recogniser got right | 81% | **83%** |
+| voice likeness to the newsreader (0-1) | 0.88 | **0.91** |
+| estimated speech quality (1-5) | **3.4** | 3.2 (Studio: also 3.2) |
+
+If `voice.bin` cannot load, the earlier voice steps in.
 
 `training/` holds the scripts, for reference; the speech and the large model are not included.
 
