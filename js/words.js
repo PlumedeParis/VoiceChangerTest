@@ -6,6 +6,7 @@ export const FR = {
   "Your pack works without mods. Minecraft alone cannot move lips, so with these mods the same pack does more:": "Ton pack marche sans mods. Minecraft seul ne sait pas bouger les lèvres, donc avec ces mods, le même pack fait plus :",
   "His mouth, brows, head and arms move with your sounds, and only for the villager who talks.": "Sa bouche, ses sourcils, sa tête et ses bras bougent avec tes sons, et seulement pour le villageois qui parle.",
   "Children never say your lines. Minecraft alone cannot tell them apart.": "Les enfants ne disent jamais tes répliques. Minecraft seul ne sait pas les reconnaître.",
+  "Take the newest versions: ESF 0.8.2 or newer and EMF 3.3.6 or newer. With older ones, lips do not move.": "Prends les versions les plus récentes : ESF 0.8.2 ou plus et EMF 3.3.6 ou plus. Avec des versions plus anciennes, les lèvres ne bougent pas.",
   "Creation settings": "Réglages de création", "Moving lips and head (with the 3 mods)": "Lèvres et tête qui bougent (avec les 3 mods)",
   "Turn this off to keep the villagers of another pack, like Fresh Animations. Your sounds stay.": "Désactive ceci pour garder les villageois d’un autre pack, comme Fresh Animations. Tes sons restent.",
   "How he moves": "Comment il bouge", "Normal": "Normal", "Calm": "Calme", "Like a cartoon": "Cartoon", "How often he talks": "À quelle fréquence il parle", "Rarely": "Rarement", "Often": "Souvent",
