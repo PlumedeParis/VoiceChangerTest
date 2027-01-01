@@ -128,7 +128,7 @@ function villager() {
   const face = (seed) => mat(tex(8, 10, (p, n) => { n(SKIN); n(JAW, 0, 7, 8, 3); if (seed === 24) p('#da9562', 2, 1); }, seed)), side = face(23), front = face(24), top = mat(tex(8, 8, (p, n) => n(SKIN), 25));
   head.position.y = 24.3 * P; box(8, 10, 8, [side, side, top, top, front, side], 0, 5, 0, head);
   nose.position.set(0, 3.3 * P, 4 * P); head.add(nose);
-  const bridge = flat(NOSE), tip = flat('#b56a38'); box(2.1, 3.5, 2, [bridge, bridge, bridge, tip, bridge, bridge], 0, -1.75, 1, nose); box(2.1, 0.7, 2, tip, 0, -3.8, 1, nose);
+  const bridge = flat(NOSE); box(2.1, 4.1, 2, bridge, 0, -2.05, 1, nose); // one plain piece, straight down to the end
   // eyes: flat on the face, pupils resting low and close to the nose, lids that are simply more face
   const white = new T.MeshLambertMaterial({ color: '#ffffff', emissive: '#eef4ff', emissiveIntensity: 0.38 }), green = new T.MeshLambertMaterial({ color: '#17a22c', emissive: '#17a22c', emissiveIntensity: 0.3 }), lidM = flat(SKIN[0]), lowM = flat(JAW[0]);
   const eyes = [-1, 1].map((s) => { const g = new T.Group(); g.position.set(s * 2.05 * P, 4.05 * P, 4 * P); head.add(g); const part = (w, h, m, z) => plain(box(w, h, 0.02, m, 0, 0, z, g)); return { g, s, w: part(2, 1.8, white, 0.02), pupil: part(1, 1, green, 0.05), lid: part(2.04, 1, lidM, 0.09), low: part(2.04, 1, lowM, 0.09) }; });
