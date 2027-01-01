@@ -3,10 +3,10 @@ export const STORE = 'hrmm-voice-3', OLD = ['hrmm-voice-1', 'hrmm-voice-2'];
 // Zipped, in pieces small enough for GitHub: bytes per piece, and bytes once unzipped.
 export const FILES = {content: [25000000, 23697814], tune: [7602177], sound: [8770313], memory: [2416409], engine: [3792479],
   'goofy-tune': [8150742], 'goofy-sound': [9053061],
-  'say-time': [646946], 'say-text': [4098165], 'say-flow': [19875173], 'say-sound': [14197971], 'say-style': [33426], 'chat-brain': [17620794], 'chat-words': [131063], 'chat-lines-en': [8054274], 'chat-lines-fr': [7169906]};
+  'say-time': [646946], 'say-text': [4098165], 'say-flow': [19875173], 'say-sound': [14197971], 'say-style': [33426], 'chat-brain': [17620794], 'chat-words': [131063], 'chat-lines-en': [7728241], 'chat-lines-fr': [7367706]};
 export const FULL = {content: 98475251, tune: 16136375, sound: 14429364, memory: 3162120, engine: 14848852,
   'goofy-tune': 16029145, 'goofy-sound': 14429364,
-  'say-time': 796989, 'say-text': 7185496, 'say-flow': 33968066, 'say-sound': 25642643, 'say-style': 304784, 'chat-brain': 19238561, 'chat-words': 375923, 'chat-lines-en': 8523878, 'chat-lines-fr': 7601558};
+  'say-time': 796989, 'say-text': 7185496, 'say-flow': 33968066, 'say-sound': 25642643, 'say-style': 304784, 'chat-brain': 19238561, 'chat-words': 375923, 'chat-lines-en': 8175387, 'chat-lines-fr': 7831156};
 // What each job needs. The engine is shared, so it is only fetched once.
 export const NEEDS = { news: ['content', 'tune', 'sound', 'memory', 'engine'], goofy: ['content', 'goofy-tune', 'goofy-sound', 'engine'] };
 export const SPEECH = ['engine', 'say-time', 'say-text', 'say-flow', 'say-sound', 'say-style'];
