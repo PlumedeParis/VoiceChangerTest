@@ -216,7 +216,7 @@ export function startScene(canvas, sense) {
   }
   renderer.setAnimationLoop(frame);
   return {
-    place(to) { for (const g of spots.all) g.visible = spots[to].includes(g); moodTo = to === 'studio' ? 1 : 0; farTo = { studio: 3.8, live: 3.9, chat: 4.2, pack: 4.1 }[to]; },
+    place(to) { for (const g of spots.all) g.visible = (spots[to] ?? spots.studio).includes(g); moodTo = to in spots && to !== 'studio' ? 0 : 1; farTo = { live: 3.9, chat: 4.2, pack: 4.1 }[to] ?? 3.8; },
     who(to) { silly = to === 'goofy' ? 1 : 0; },
     cheer() { if (!calm.matches) for (const q of sparks) { const a = Math.random() * 6.28; q.life = 0.8 + Math.random(); q.m.position.set(Math.cos(a) * 0.5, 1 + Math.random() * 0.8, 0.4 + Math.sin(a) * 0.5); q.v.set(Math.cos(a) * 0.35, 0.7 + Math.random() * 0.6, Math.sin(a) * 0.35); } },
   };

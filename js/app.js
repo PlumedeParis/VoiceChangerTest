@@ -1,5 +1,6 @@
 import { readGrunts } from './grunts.js';
 import { encodeWav } from './engine.js';
+import * as library from './library.js';
 import { MOMENTS, files, zip, toOgg, tidyClip, loadPack, savePack } from './pack.js';
 import { readModel } from './net.js';
 import { t, num, MB, put, speak } from './words.js';
@@ -148,7 +149,7 @@ function load(x, sr, name) {
   let pk = 0; for (const v of x) pk = Math.max(pk, Math.abs(v));
   if (x.length < sr * 0.2 || pk < 0.003) return say(t('Nothing was heard in that clip. Check the microphone and try again.'), true);
   for (let i = 0; i < x.length; i++) x[i] *= 0.7 / pk;
-  input = { x, sr, id: ++clips }; take = name; $('trade').hidden = false; if (innerWidth <= 900) $('trade').scrollIntoView({ block: 'nearest' }); draw($('w-in'), input); convert();
+  input = { x, sr, id: ++clips }; take = name; suggest(name); $('trade').hidden = false; if (innerWidth <= 900) $('trade').scrollIntoView({ block: 'nearest' }); draw($('w-in'), input); convert();
 }
 // Typed words: a plain voice says them first, and that clip goes through the same steps as a recording.
 const lang = () => document.querySelector('[name=lang]:checked').value;
@@ -176,25 +177,25 @@ $('words').oninput = () => { canSay(); getReady(); }; $('words').onfocus = getRe
 $('words').onkeydown = (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !$('say').disabled) { e.preventDefault(); speakWords(); } };
 // Your language is also the page's language.
 const langHint = () => { speak(lang()); $('words').lang = lang(); for (const id of ['hum', 'pitch', 'rasp', 'speed', 'act']) paint(id); showStored(); checkSetup(); };
-for (const r of document.querySelectorAll('[name=lang]')) r.onchange = () => { keep('hrmm-lang', r.value); if (!tape && !live) say(''); langHint(); if (!$('pack').hidden) drawPack(); if (!$('chat').hidden) { leaveChat(); $('log').replaceChildren(); enterChat(); } else { $('log').replaceChildren(); if (brain() && !live) convert(); } };
+for (const r of document.querySelectorAll('[name=lang]')) r.onchange = () => { keep('hrmm-lang', r.value); if (!tape && !live) say(''); langHint(); if (!$('pack').hidden) drawPack(); if (!$('library').hidden) drawLibrary(); paintKeep(); if (!$('chat').hidden) { leaveChat(); $('log').replaceChildren(); enterChat(); } else { $('log').replaceChildren(); if (brain() && !live) convert(); } };
 async function convert(again = false) {
   if (!input) return;
   const mine = input; if (!await installed(NEEDS[who()], convert) || input !== mine) return;
-  if (!model || !grunts) { await loading; await loadingGrunts; await loadingGoofy; if (input !== mine) return; if (!model) return say(t('A part of this page did not load. Check your connection and reload the page.'), true); } stopPlay(); if (worker) { worker.terminate(); worker = null; } output = null; $('play-out').disabled = true; $('save').disabled = $('share').disabled = $('to-pack').disabled = true; $('to-which').hidden = true; draw($('w-out'), null);
+  if (!model || !grunts) { await loading; await loadingGrunts; await loadingGoofy; if (input !== mine) return; if (!model) return say(t('A part of this page did not load. Check your connection and reload the page.'), true); } stopPlay(); if (worker) { worker.terminate(); worker = null; } output = null; $('play-out').disabled = true; kept = null; paintKeep(); $('save').disabled = $('share').disabled = $('to-pack').disabled = true; $('to-which').hidden = true; draw($('w-out'), null);
   const w = worker = hire(); say(t('He is thinking it over…'));
   const fail = () => { w.terminate(); if (worker === w) worker = null; $('bar').style.width = 0; shutBook(); if (again !== true) return convert(true); /* a fresh start frees memory */ say(t('This device ran out of room for the AI. Close other tabs and apps, or try a shorter clip.'), true); };
   worker.onerror = fail;
   worker.onmessage = ({ data: d }) => {
     if (d.failed) return fail(); if (d.stage === 'fetch') say(t('Fetching the full villager voice, only this once: {a} of {b}', { a: Math.round(d.progress * d.mb), b: MB(d.mb * 1e6) })); else if (d.stage) say(t(d.progress < 0.35 ? 'He is listening to your words…' : d.progress < 0.95 ? 'He is saying it his way…' : 'Polishing…'));
     if (d.progress != null) { $('bar').style.width = `${d.progress * 100}%`; return; }
-    output = { x: d.audio, sr: input.sr, track: d.track }; draw($('w-out'), output); showStored(); $('play-out').disabled = false; $('save').disabled = $('share').disabled = $('to-pack').disabled = false; $('bar').style.width = 0; say(t('Ready: {n} s of villager.', { n: num(d.audio.length / input.sr, 1) })); scene?.cheer(); worker = null; rest(w);
+    output = { x: d.audio, sr: input.sr, track: d.track }; draw($('w-out'), output); showStored(); $('play-out').disabled = false; paintKeep(); $('save').disabled = $('share').disabled = $('to-pack').disabled = false; $('bar').style.width = 0; say(t('Ready: {n} s of villager.', { n: num(d.audio.length / input.sr, 1) })); scene?.cheer(); worker = null; rest(w);
   };
   worker.postMessage({ clip: input.id, audio: input.x, sr: input.sr, opts: { ...voice(), drawl: 1 / $('speed').value, act: +$('act').value, lang: lang(), who: who(), chatter: $('chatter').checked }, model: brain(), grunts: (who() === 'goofy' && goofyGrunts) || grunts });
 }
 // Your clip shows loudness; the villager's shows his tune, bar by bar.
 function draw(c, clip, head = 0) {
   const g = c.getContext('2d'), B = 12, n = c.width / B, H = c.height; g.clearRect(0, 0, c.width, H); if (!clip) return;
-  const css = getComputedStyle(c), ink = css.getPropertyValue('color'), rest = getComputedStyle(clip.track ? $('save') : $('bar')).backgroundColor;
+  const css = getComputedStyle(c), ink = css.getPropertyValue('color'), rest = getComputedStyle(clip.track ? $('keep') : $('bar')).backgroundColor;
   for (let i = 0; i < n; i++) {
     g.globalAlpha = clip.track ? 1 : 0.55; g.fillStyle = i / n < head ? ink : rest;
     if (clip.track) {
@@ -233,12 +234,40 @@ for (const [k, get] of [['in', () => input], ['out', () => output]]) {
   btn.onclick = () => (player?.btn === btn ? stopPlay() : play(get(), btn, c));
   c.onclick = (e) => play(get(), btn, c, Math.min(0.99, e.offsetX / c.clientWidth));
 }
-const wav = () => new File([encodeWav(output.x, output.sr)], `${take}.wav`, { type: 'audio/wav' });
-$('share').hidden = !navigator.canShare?.({ files: [new File([''], 'villager.wav', { type: 'audio/wav' })] });
-$('share').onclick = () => navigator.share({ files: [wav()] }).catch((e) => { if (e.name !== 'AbortError') say(t('Sharing did not work here. Use Download WAV instead.'), true); });
-$('save').onclick = () => {
-  const a = document.createElement('a'); a.href = URL.createObjectURL(wav()); a.download = `${take}.wav`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4);
+// Its name: what he says, the file it came from, or a number. Yours once you type one.
+const named4 = () => $('sound-name').value.trim() || $('sound-name').placeholder || t('Villager'), toFile = (clip, name) => new File([encodeWav(clip.x, clip.sr)], `${library.fileName(name)}.wav`, { type: 'audio/wav' });
+let kept = null, keeping = false; // the card of the sound on screen, once it is saved
+function suggest(from) {
+  const mine = input; $('sound-name').value = from === 'villager-says' ? $('words').value.replace(/\s+/g, ' ').trim().slice(0, 40).trim() : from === 'villager' ? '' : from.replace(/-villager$/, '').slice(0, 60); $('sound-name').placeholder = t('Villager');
+  if (from === 'villager') library.cards().then((l) => { if (input === mine && !$('sound-name').value) $('sound-name').value = t('Recording {n}', { n: l.length + 1 }); }).catch(() => {});
+}
+function paintKeep() { const done = kept && kept.name === named4(); put($('keep'), done ? 'Saved' : kept ? 'Save the new name' : 'Save to my library'); $('keep').disabled = !output || keeping || !!done; }
+$('sound-name').oninput = paintKeep; $('sound-name').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); $('sound-name').blur(); } };
+$('keep').onclick = async () => {
+  if (!output || keeping) return; const mine = output, name = named4(); keeping = true; paintKeep();
+  try { let card; if (kept) { await library.rename(kept, name); card = { ...kept, name }; } else { navigator.storage?.persist?.().catch(() => {}); card = await library.put(name, mine); } if (output === mine) { kept = card; $('sound-name').value = name; } say(t('Saved in your library: {n}', { n: name })); }
+  catch (e) { console.warn('Not saved.', e); say(t('It could not be saved here. Use Download WAV instead.'), true); } keeping = false; paintKeep();
 };
+const wav = () => toFile(output, named4());
+function download(file) { const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4); }
+const canShare = !!navigator.canShare?.({ files: [new File([''], 'villager.wav', { type: 'audio/wav' })] });
+const shareIt = (file) => navigator.share({ files: [file] }).catch((e) => { if (e.name !== 'AbortError') say(t('Sharing did not work here. Use Download WAV instead.'), true); });
+async function drawLibrary() {
+  let list = []; try { list = await library.cards(); } catch (e) { console.warn('No library.', e); return put($('library-note'), 'This browser does not let the page keep sounds.'); }
+  put($('library-note'), list.length ? 'Only on this device. Press a name to change it.' : 'Nothing here yet. Make a sound in Studio, then press Save.');
+  $('sounds').replaceChildren(...list.map((card) => {
+    const li = document.createElement('li'), top = document.createElement('div'), low = document.createElement('div'), ear = document.createElement('button'), name = document.createElement('input'), long = document.createElement('small'), face = document.createElement('canvas'); let card4 = card, clip = null; face.width = 960; face.height = 192; face.hidden = true;
+    const get = async () => (clip ??= await library.sound(card.id)), lost = () => say(t('This sound could not be opened.'), true);
+    top.className = 'top'; low.className = 'row'; ear.className = 'play'; ear.setAttribute('aria-label', t('Play {n}', { n: card.name })); name.value = card.name; name.maxLength = 60; name.setAttribute('aria-label', t('Name')); long.textContent = `${num(card.seconds, 1)} s`;
+    ear.onclick = async () => { if (player?.btn === ear) return stopPlay(); try { const c = await get(); if (!ear.isConnected) return; face.hidden = false; play(c, ear, face); } catch { lost(); } };
+    name.onkeydown = (e) => { if (e.key === 'Enter') name.blur(); }; name.onchange = async () => { const n = name.value.trim(); if (!n) { name.value = card4.name; return; } try { await library.rename(card4, n); card4 = { ...card4, name: n }; if (kept?.id === card.id) { kept = card4; $('sound-name').value = n; paintKeep(); } ear.setAttribute('aria-label', t('Play {n}', { n })); say(t('Name changed.')); } catch { name.value = card4.name; lost(); } };
+    const send = button('Share', async () => { try { shareIt(toFile(await get(), card4.name)); } catch { lost(); } }, 'main'), down = button('Download', async () => { try { download(toFile(await get(), card4.name)); } catch { lost(); } }, canShare ? '' : 'main'), gone = button('Delete', async () => { if (!confirm(t('Delete "{n}" from your library?', { n: card4.name }))) return; stopPlay(); try { await library.drop(card.id); } catch { return lost(); } if (kept?.id === card.id) { kept = null; paintKeep(); } drawLibrary(); }, 'bad');
+    send.hidden = !canShare; top.append(ear, name, long); low.append(send, down, gone); li.append(top, face, low); return li;
+  }));
+}
+$('share').hidden = !canShare;
+$('share').onclick = () => shareIt(wav());
+$('save').onclick = () => download(wav());
 
 // --- shared controls ----------------------------------------------------------
 const TEXT = {
@@ -352,14 +381,14 @@ async function enterChat() {
   if (canKeep && !(await missing(CHAT[lang()]).catch(() => [])).length && !$('chat').hidden) openShop();
 }
 
-const tabs = ['studio', 'live', 'chat', 'pack'];
+const tabs = ['studio', 'library', 'live', 'chat', 'pack'];
 const sky = (to) => { document.documentElement.dataset.mode = to; document.querySelector('[name=theme-color]').content = getComputedStyle(document.documentElement).backgroundColor; };
 const how = (to) => { for (const r of document.querySelectorAll('[name=how]')) { r.checked = r.value === to; $(`how-${r.value}`).hidden = r.value !== to; } };
 for (const r of document.querySelectorAll('[name=how]')) r.onchange = () => { stopRec(); how(r.value); };
 function show(to) {
-  stopLive(); stopRec(); stopPlay(); leaveChat(); if (!busy) say(''); sky(to); scene?.place(to); scene?.who(to === 'studio' ? who() : 'news'); $('extra').hidden = to !== 'studio'; $('tune').hidden = to === 'chat' || to === 'pack'; if (to !== 'studio') wanted(null);
+  stopLive(); stopRec(); stopPlay(); leaveChat(); if (!busy) say(''); sky(to); scene?.place(to); scene?.who(to === 'studio' ? who() : 'news'); $('extra').hidden = to !== 'studio'; $('tune').hidden = !['studio', 'live'].includes(to); if (to !== 'studio') wanted(null);
   for (const k of tabs) { const on = k === to; $(k).hidden = !on; $(`tab-${k}`).setAttribute('aria-selected', on); $(`tab-${k}`).tabIndex = on ? 0 : -1; }
-  if (to === 'chat') enterChat(); if (to === 'pack') drawPack();
+  if (to === 'chat') enterChat(); if (to === 'pack') drawPack(); if (to === 'library') drawLibrary();
 }
 for (const k of tabs) {
   $(`tab-${k}`).onclick = () => { if ($(k).hidden) show(k); scrollTo(0, 0); };
@@ -392,7 +421,7 @@ async function addClip(m, name, x, sr) { // kept as whole numbers, so a pack sta
 $('to-which').querySelector('.picks').append(...MOMENTS.map((m) => button(m.name, () => keepFor(m))));
 $('to-pack').onclick = () => { if (target) keepFor(target); else $('to-which').hidden = !$('to-which').hidden; };
 async function keepFor(m) {
-  if (!output) return; await ready4(); const n = pack.clips.filter((c) => c.to === m.id).length + 1, name = take === 'villager-says' ? $('words').value.trim() || t('Sound {n}', { n }) : take === 'villager' ? t('Sound {n}', { n }) : take.replace(/-villager$/, '');
+  if (!output) return; await ready4(); const name = named4();
   try { await addClip(m, name, output.x, output.sr); shown = m; show('pack'); say(t('Added to your pack.')); } catch { say(t('This sound is empty.'), true); }
 }
 $('pack-file').onchange = async () => {

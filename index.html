@@ -10,7 +10,7 @@
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="manifest" href="app.webmanifest">
 <link rel="apple-touch-icon" href="icons/192.png">
-<link rel="stylesheet" href="style.css?v=0.25.0">
+<link rel="stylesheet" href="style.css?v=0.26.0">
 </head>
 <body>
 <header>
@@ -20,7 +20,7 @@
     <label lang="fr"><input type="radio" name="lang" value="fr"><span>FR</span></label>
   </div>
   <button id="gear" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>
-  <span id="version">v0.25.0</span>
+  <span id="version">v0.26.0</span>
 </header>
 
 <div id="stage">
@@ -41,10 +41,15 @@
 
   <div class="seg tabs" role="tablist" aria-label="Mode">
     <button role="tab" id="tab-studio" aria-controls="studio" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg><b>Studio</b> <small>Best quality</small></button>
+    <button role="tab" id="tab-library" aria-controls="library" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4v16M10 4v16M14.5 4.8l4.5 15M3 20h18"/></svg><b>Library</b> <small>Your saved sounds</small></button>
     <button role="tab" id="tab-live" aria-controls="live" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2.2"/><path d="M7.8 16.2a6 6 0 0 1 0-8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 19.1a10 10 0 0 1 0-14.2M19.1 4.9a10 10 0 0 1 0 14.2"/></svg><b>Instant</b> <small>Live, while you talk</small></button>
     <button role="tab" id="tab-chat" aria-controls="chat" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11h-9l-4 4v-4H4z"/></svg><b>Chat</b> <small>Trade with him</small></button>
     <button role="tab" id="tab-pack" aria-controls="pack" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></svg><b>Pack</b> <small>For Minecraft</small></button>
   </div>
+
+  <section id="library" role="tabpanel" aria-labelledby="tab-library" hidden>
+    <div class="card"><h2>Your library</h2><p class="hint" id="library-note"></p><ul id="sounds"></ul></div>
+  </section>
 
   <section id="live" role="tabpanel" aria-labelledby="tab-live" hidden>
     <div class="card">
@@ -103,7 +108,9 @@
     <div id="trade" class="card" hidden>
       <div class="slot out"><button id="play-out" class="play" aria-label="Play the villager" disabled></button><div><b>Villager</b><canvas id="w-out" width="960" height="192"></canvas></div><i id="bar"></i></div>
       <div class="slot"><button id="play-in" class="play" aria-label="Play your recording"></button><div><b>You</b><canvas id="w-in" width="960" height="96"></canvas></div></div>
-      <div class="row"><button id="save" class="main" disabled>Download WAV</button><button id="share" disabled hidden>Share</button></div>
+      <div><label for="sound-name">Name</label><input id="sound-name" class="line" type="text" maxlength="60" autocomplete="off" enterkeyhint="done"></div>
+      <button id="keep" class="main" disabled>Save to my library</button>
+      <div class="row pair"><button id="save" disabled>Download WAV</button><button id="share" disabled hidden>Share</button></div>
       <button id="to-pack" disabled>Add to my Minecraft pack</button>
       <div id="to-which" hidden><p class="hint">When should he say it?</p><div class="picks"></div></div>
     </div>
@@ -129,7 +136,7 @@
       <div id="picks" role="group" aria-label="When should he say it?"></div></div>
     <div id="moments"></div>
     <div class="card" id="make">
-      <label for="pack-name">Name of the pack</label><input id="pack-name" type="text" maxlength="40" autocomplete="off" value="My Villager Pack">
+      <label for="pack-name">Name of the pack</label><input id="pack-name" class="line" type="text" maxlength="40" autocomplete="off" value="My Villager Pack">
       <button id="pack-go" class="main">Create the pack</button>
       <div class="row"><button id="pack-share" hidden>Share</button><button id="pack-new">Start over</button></div>
       <p class="hint">Works in Minecraft Java Edition, from 1.20 to the newest version. Not for Bedrock (phones and consoles).</p>
@@ -177,10 +184,10 @@
         <li>Reload this page and come back to Studio. It should still say "On this device: 0 MB".</li>
         <li>To check without trusting this page, reload first, then open your browser's settings, find the list of stored site data (in Chrome: Settings, Site settings) and look for <b id="ai-site"></b>. It should be gone or very small. The number can take a moment to update.</li>
       </ol>
-      <p class="hint">The page itself and your settings stay. To remove those too, delete the site's data on that same screen.</p>
+      <p class="hint">The page itself, your settings and your saved sounds stay. To remove those too, delete the site's data on that same screen.</p>
     </details>
   </details>
 </dialog>
-<script type="module" src="js/app.js?v=0.25.0"></script>
+<script type="module" src="js/app.js?v=0.26.0"></script>
 </body>
 </html>

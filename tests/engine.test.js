@@ -193,3 +193,8 @@ test('the Minecraft pack has the right names, numbers and a sound .zip', async (
   assert.equal(m.pack_format, 15); assert.deepEqual(m.supported_formats, [m.min_format, m.max_format]); assert.deepEqual(s['entity.villager.ambient'].sounds, ['mob/villager/idle2', 'mob/villager/idle3', 'villager_talker:villager/talk1']); assert.deepEqual(s['entity.villager.death'].sounds, []); assert.ok(!s['entity.villager.no'], 'untouched moments are left alone'); assert.deepEqual(s['entity.villager.celebrate'], { ...s['entity.villager.yes'], subtitle: 'subtitles.entity.villager.celebrate' }); assert.ok(f['assets/villager_talker/sounds/villager/talk1.ogg']); assert.ok(Object.keys(f).every((n) => n === 'pack.mcmeta' || /^assets\/[a-z0-9_./]+$/.test(n))); assert.equal(MOMENTS.length, 6);
   const z = Buffer.from(zip(f)); assert.equal(z.readUInt32LE(0), 0x04034b50); assert.equal(z.readUInt16LE(z.length - 12), Object.keys(f).length); assert.equal(z.readUInt32LE(z.readUInt32LE(z.length - 6)), 0x02014b50);
 });
+test('a sound name becomes a file name every device accepts', async () => {
+  const { fileName } = await import('../js/library.js');
+  for (const [a, b] of [['My intro', 'My intro'], ['Intro: part 1/2?', 'Intro part 1 2'], ['  ', 'villager'], ['été à Noël', 'ete a Noel'], ['../..', 'villager'], ['No way!', 'No way!']]) assert.equal(fileName(a), b);
+  assert.ok(fileName('a'.repeat(200)).length <= 60);
+});

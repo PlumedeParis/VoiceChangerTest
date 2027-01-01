@@ -4,6 +4,7 @@ Talk like a Minecraft villager, entirely in the browser.
 
 - **Instant**: hear yourself live, about 42 ms of processing (67 ms with the AI voice) plus your device's own delay.
 - **Studio**: record or open a clip (up to 2 minutes). It hears the whole clip first, shapes the melody of every phrase, and exports a WAV. You can also type what he should say, and choose English or French.
+- **Library**: give a sound a name and save it. Only the villager is kept, only in this browser. Play, rename, share, download or delete it later.
 
 ## Put it on GitHub Pages
 
