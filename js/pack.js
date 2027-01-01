@@ -1,5 +1,6 @@
 // Makes a Minecraft (Java Edition) resource pack with your own villager sounds.
 // Names and files checked against the game's own sounds.json in 1.20, 1.21.8 and 26.4.1.
+import { GAME, JOBS, WORK, model } from './pack-mods.js';
 export const MOMENTS = [
   { id: 'talk', name: 'Talking', hint: 'Now and then, all day long', events: ['ambient'], old: ['idle1', 'idle2', 'idle3'] },
   { id: 'trade', name: 'Trading', hint: 'While you look at his trades', events: ['trade'], old: ['haggle1', 'haggle2', 'haggle3'] },
@@ -9,14 +10,30 @@ export const MOMENTS = [
   { id: 'dead', name: 'Dying', hint: 'When he dies', events: ['death'], old: ['death'] },
 ];
 const FIRST = 15, LAST = 999; // pack numbers: 15 is Minecraft 1.20; the end is left open, so newer versions accept it too
-export function files(pack, about = '') { // pack: { name, off: ['idle1', …], clips: [{ to, ogg, seconds }] }
-  const json = (x) => new TextEncoder().encode(JSON.stringify(x, null, 2)), out = {}, sounds = {}, off = new Set(pack.off);
+// pack: { name, off: ['idle1', …], clips: [{ to, ogg, seconds, lips, jobs: ['farmer', …] or none for everyone }] }, quiet: a silent sound
+export function files(pack, about = '', quiet = null) {
+  const json = (x) => new TextEncoder().encode(JSON.stringify(x, null, 1)), text = (l) => new TextEncoder().encode(`${l.join('\n')}\n`), out = {}, sounds = {}, off = new Set(pack.off), V = 'entity.villager.', esf = 'assets/minecraft/esf/entity/villager/', count = {};
   out['pack.mcmeta'] = json({ pack: { description: `${pack.name}${about ? `\n${about}` : ''}`, pack_format: FIRST, supported_formats: [FIRST, LAST], min_format: FIRST, max_format: LAST } });
+  const clips = pack.clips.map((c) => { const n = (count[c.to] = (count[c.to] ?? 0) + 1), path = `villager/${c.to}${n}`; out[`assets/villager_talker/sounds/${path}.ogg`] = c.ogg; return { ...c, jobs: c.jobs ?? [], id: `villager_talker.${c.to}${n}`, sound: c.seconds > 10 ? { name: `villager_talker:${path}`, stream: true } : `villager_talker:${path}` }; });
+  const named = (x) => (typeof x === 'string' ? { name: x } : x), working = JOBS.filter((j) => clips.some((c) => c.jobs.includes(j)));
   for (const m of MOMENTS) {
-    const mine = pack.clips.filter((c) => c.to === m.id); if (!mine.length && !m.old.some((o) => off.has(o))) continue; // untouched: the game's own
-    const list = m.old.filter((o) => !off.has(o)).map((o) => `mob/villager/${o}`);
-    mine.forEach((c, i) => { const n = `villager/${m.id}${i + 1}`; out[`assets/villager_talker/sounds/${n}.ogg`] = c.ogg; list.push(c.seconds > 10 ? { name: `villager_talker:${n}`, stream: true } : `villager_talker:${n}`); });
-    for (const e of m.events) sounds[`entity.villager.${e}`] = { replace: true, subtitle: `subtitles.entity.villager.${e}`, sounds: list };
+    const here = clips.filter((c) => c.to === m.id), all = here.filter((c) => !c.jobs.length), jobs = working.filter((j) => here.some((c) => c.jobs.includes(j)));
+    if (all.length || m.old.some((o) => off.has(o))) for (const e of m.events) sounds[V + e] = { replace: true, subtitle: `subtitles.${V}${e}`, sounds: [...m.old.filter((o) => !off.has(o)).map((o) => `mob/villager/${o}`), ...all.map((c) => c.sound)] }; // untouched: the game's own
+    if (m.id !== 'talk' && jobs.length) for (const e of m.events) { // with the mods: a job with its own sounds says those, and the ones for everyone
+      out[`${esf}${e}.properties`] = text(jobs.flatMap((j, i) => [`sounds.${i + 1}=${i + 2}`, `professions.${i + 1}=${j}`]));
+      jobs.forEach((j, i) => { out[`${esf}${e}${i + 2}.json`] = json({ sounds: here.filter((c) => !c.jobs.length || c.jobs.includes(j)).map((c) => named(c.sound)) }); });
+    }
+  }
+  const talk = clips.filter((c) => c.to === 'talk'), line = (c) => ({ id: c.id, seconds: c.seconds, lips: c.lips ?? [0, 0.8, 0.8, 0] }), speak = (id, sound) => { sounds[id] = { subtitle: `subtitles.${V}ambient`, sounds: [sound] }; };
+  // without the mods, a job can only be told apart while he works: his lines are heard there too
+  for (const j of working.filter((k) => WORK[k])) { const own = talk.filter((c) => c.jobs.includes(j)); if (!own.length) continue; const e = `work_${j}`; sounds[V + e] = { sounds: own.map((c) => c.sound) }; out[`${esf}${e}.properties`] = text(['sounds.1=2']); out[`${esf}${e}2.json`] = json({ sounds: WORK[j] }); }
+  if (quiet) { // with the mods: lips, and each villager starts his own lines
+    const old = MOMENTS[0].old.filter((o) => !off.has(o)), game = old.map((o) => ({ id: `villager_talker.${o}`, ...GAME[o] })), all = talk.filter((c) => !c.jobs.length), cem = 'assets/minecraft/emf/cem/villager';
+    old.forEach((o) => speak(`villager_talker.${o}`, `mob/villager/${o}`)); for (const c of talk) speak(c.id, c.sound);
+    out[`${cem}.jem`] = json(model([...game, ...all.map(line)])); const jobs = working.filter((j) => talk.some((c) => c.jobs.includes(j)));
+    jobs.forEach((j, i) => { out[`${cem}${i + 2}.jem`] = json(model(talk.filter((c) => !c.jobs.length || c.jobs.includes(j)).map(line))); });
+    if (jobs.length) out[`${cem}.properties`] = text([...jobs.flatMap((j, i) => [`models.${i + 1}=${i + 2}`, `professions.${i + 1}=${j}`]), `models.${jobs.length + 1}=1`]);
+    out['assets/villager_talker/sounds/villager/quiet.ogg'] = quiet; out[`${esf}ambient.properties`] = text(['sounds.1=2', 'baby.1=false']); out[`${esf}ambient2.json`] = json({ sounds: [{ name: 'villager_talker:villager/quiet' }] }); // or he would talk twice
   }
   out['assets/minecraft/sounds.json'] = json(sounds); return out;
 }

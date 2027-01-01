@@ -1,6 +1,7 @@
 import { readGrunts } from './grunts.js';
 import { encodeWav } from './engine.js';
 import * as library from './library.js';
+import { JOBS, lipsOf } from './pack-mods.js';
 import { MOMENTS, files, zip, toOgg, tidyClip, loadPack, savePack } from './pack.js';
 import { readModel } from './net.js';
 import { t, num, MB, put, speak } from './words.js';
@@ -316,7 +317,7 @@ $('ai-delete').onclick = async () => {
 };
 // --- as an app ------------------------------------------------------------------
 const appNote = async () => { const all = canKeep && !(await missing().catch(() => [1])).length; put($('app-note'), offline && all ? 'Ready to work without internet.' : offline ? 'To use Studio without internet, press the green button at the top once.' : 'Not ready for use without internet yet. Keep the page open a moment.'); };
-$('gear').onclick = () => $('settings').showModal(); $('settings-close').onclick = () => $('settings').close(); $('settings').onclick = (e) => { if (e.target === $('settings')) $('settings').close(); }; // a press next to it closes it
+$('gear').onclick = () => $('settings').showModal(); $('settings-close').onclick = () => $('settings').close(); for (const d of document.querySelectorAll('dialog')) d.onclick = (e) => { if (e.target === d) d.close(); }; // a press next to it closes it
 $('app').hidden = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); offer = e; $('app-go').hidden = false; $('app-steps').hidden = true; });
 $('app-go').onclick = async () => { const e = offer; offer = null; if (!e) return; e.prompt(); await e.userChoice; $('app-go').hidden = true; $('app-steps').hidden = false; };
@@ -395,6 +396,14 @@ for (const k of tabs) {
   $(`tab-${k}`).onkeydown = (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { const o = tabs[(tabs.indexOf(k) + (e.key === 'ArrowLeft' ? tabs.length - 1 : 1)) % tabs.length]; show(o); $(`tab-${o}`).focus(); } };
 }
 // --- your Minecraft pack ------------------------------------------------------
+const JOB = { armorer: 'Armorer', butcher: 'Butcher', cartographer: 'Cartographer', cleric: 'Cleric', farmer: 'Farmer', fisherman: 'Fisherman', fletcher: 'Fletcher', leatherworker: 'Leatherworker', librarian: 'Librarian', mason: 'Mason', shepherd: 'Shepherd', toolsmith: 'Toolsmith', weaponsmith: 'Weaponsmith', nitwit: 'Nitwit (green robe)', none: 'No job yet' };
+const whose = (c) => (c.jobs?.length ? c.jobs.map((j) => t(JOB[j])).join(', ') : t('Everyone'));
+function jobPicker(c) { // who says it: everyone, or the jobs you tick
+  const box = document.createElement('details'), top = document.createElement('summary'), all = button('Everyone', () => { c.jobs = []; paint(); }), grid = document.createElement('div'), chips = JOBS.map((j) => [j, button(JOB[j], () => { const has = c.jobs?.includes(j); c.jobs = has ? c.jobs.filter((k) => k !== j) : [...(c.jobs ?? []), j]; paint(); })]);
+  const draw4 = () => { top.textContent = t('Who: {n}', { n: whose(c) }); all.setAttribute('aria-pressed', !c.jobs?.length); for (const [j, b] of chips) b.setAttribute('aria-pressed', !!c.jobs?.includes(j)); }, paint = () => { draw4(); stale(); saved(); };
+  box.className = 'who'; grid.className = 'jobs'; grid.append(all, ...chips.map(([, b]) => b)); box.append(top, grid); draw4(); return box;
+}
+const stale = () => { made = null; $('pack-share').hidden = true; };
 let pack = null, target = null, addTo = null, made = null, shown = MOMENTS[0];
 const fresh = () => ({ name: t('My Villager Pack'), off: [], clips: [] }), ready4 = () => (pack ? Promise.resolve() : loadPack().catch(() => null).then((p) => { pack ??= p ?? fresh(); }));
 const saved = () => savePack(pack).catch((e) => console.warn('The pack could not be kept.', e));
@@ -402,19 +411,28 @@ function wanted(m) { target = m; $('for-pack').hidden = !m; if (m) put($('for-na
 $('for-stop').onclick = () => show('pack');
 const button = (text, fn, cls = '') => { const b = document.createElement('button'); put(b, text); b.className = cls; b.onclick = fn; return b; };
 async function drawPack() {
-  await ready4(); $('pack-name').value = pack.name; made = null; $('pack-share').hidden = true;
+  await ready4(); $('pack-name').value = pack.name; stale();
   $('picks').replaceChildren(...MOMENTS.map((m) => { const b = button(m.name, () => { shown = m; stopPlay(); drawPack(); }), n = pack.clips.filter((c) => c.to === m.id).length + m.old.filter((o) => !pack.off.includes(o)).length, s = document.createElement('small'); s.textContent = n > 1 ? t('{n} sounds', { n }) : n ? t('1 sound') : t('silent'); b.setAttribute('aria-pressed', m === shown); b.append(s); return b; }));
   $('moments').replaceChildren(...[shown].map((m) => {
     const card = document.createElement('div'), h = document.createElement('h3'), hint = document.createElement('p'), list = document.createElement('ul'), row = document.createElement('div'); card.className = 'card moment'; put(h, m.name); put(hint, m.hint); hint.className = 'hint'; row.className = 'row';
     for (const c of pack.clips.filter((k) => k.to === m.id)) {
       const li = document.createElement('li'), name = document.createElement('span'), ear = document.createElement('button'), gone = document.createElement('button'), face = document.createElement('canvas'); ear.className = 'play'; ear.setAttribute('aria-label', t('Play {n}', { n: c.name })); face.width = face.height = 1; name.textContent = c.name;
-      ear.onclick = () => (player?.btn === ear ? stopPlay() : play({ x: Float32Array.from(c.pcm, (v) => v / 32767), sr: c.sr }, ear, face)); gone.className = 'gone'; gone.textContent = '×'; gone.setAttribute('aria-label', t('Remove {n}', { n: c.name })); gone.onclick = () => { stopPlay(); pack.clips = pack.clips.filter((k) => k !== c); saved(); drawPack(); }; li.append(ear, name, gone); list.append(li);
+      ear.onclick = () => (player?.btn === ear ? stopPlay() : play({ x: Float32Array.from(c.pcm, (v) => v / 32767), sr: c.sr }, ear, face)); gone.className = 'gone'; gone.textContent = '×'; gone.setAttribute('aria-label', t('Remove {n}', { n: c.name })); gone.onclick = () => { stopPlay(); pack.clips = pack.clips.filter((k) => k !== c); saved(); drawPack(); }; li.className = 'mine'; li.append(ear, name, gone, jobPicker(c)); list.append(li);
     }
     m.old.forEach((o, i) => { const li = document.createElement('li'), off = pack.off.includes(o), name = document.createElement('span'), b = button(off ? 'Put back' : 'Remove', () => { pack.off = off ? pack.off.filter((x) => x !== o) : [...pack.off, o]; saved(); drawPack(); }); name.textContent = t('Minecraft sound {n}', { n: i + 1 }); li.className = off ? 'old off' : 'old'; b.setAttribute('aria-label', `${b.textContent}: ${t(m.name)}, ${name.textContent}`); li.append(name, b); list.append(li); });
     const on = pack.clips.some((c) => c.to === m.id) || m.old.some((o) => !pack.off.includes(o)); if (!on) { const li = document.createElement('li'); li.className = 'hint'; li.textContent = t('He will be silent here.'); list.append(li); }
-    row.append(button('Create a sound', () => { show('studio'); wanted(m); scrollTo(0, 0); }, 'main'), button('Add a file', () => { addTo = m; $('pack-file').click(); })); card.append(h, hint, list, row); return card;
+    row.append(button('Create a sound', () => { show('studio'); wanted(m); scrollTo(0, 0); }, 'main'), button('From my library', () => openShelf(m)), button('Add a file', () => { addTo = m; $('pack-file').click(); })); card.append(h, hint, list, row); return card;
   }));
 }
+async function openShelf(m) { // your saved sounds, one press each
+  let list = []; try { list = await library.cards(); } catch { /* said below */ } put($('shelf-note'), list.length ? 'Press Add. You can add several.' : 'Nothing saved yet. Make a sound in Studio, then press Save.');
+  $('shelf-list').replaceChildren(...list.map((card) => { const li = document.createElement('li'), name = document.createElement('span'), ear = document.createElement('button'), face = document.createElement('canvas'); face.width = face.height = 1; name.textContent = card.name; ear.className = 'play'; ear.setAttribute('aria-label', t('Play {n}', { n: card.name }));
+    ear.onclick = async () => { if (player?.btn === ear) return stopPlay(); try { play(await library.sound(card.id), ear, face); } catch { say(t('This sound could not be opened.'), true); } };
+    const add = button('Add', async () => { add.disabled = true; try { const s = await library.sound(card.id); await addClip(m, card.name, s.x, s.sr); put(add, 'Added'); drawPack(); } catch { add.disabled = false; say(t('This sound could not be opened.'), true); } }, 'main'); li.append(ear, name, add); return li; }));
+  $('shelf').showModal();
+}
+$('shelf-close').onclick = () => $('shelf').close(); $('shelf').onclose = stopPlay; $('mods-close').onclick = () => $('mods').close();
+const showMods = (done = '') => { $('mods-done').hidden = !done; $('mods-done').textContent = done; $('mods').showModal(); $('mods').scrollTop = 0; }; $('mods-open').onclick = () => showMods();
 async function addClip(m, name, x, sr) { // kept as whole numbers, so a pack stays small on the device
   await ready4(); const y = tidyClip(x, sr); if (!y) throw new Error('silent'); pack.clips.push({ to: m.id, name: name.slice(0, 60), sr, pcm: Int16Array.from(y, (v) => Math.max(-1, Math.min(1, v)) * 32767) }); await saved();
 }
@@ -434,10 +452,11 @@ $('pack-new').onclick = () => { if (!confirm(t('Remove all your sounds from this
 $('pack-go').onclick = async () => {
   await ready4(); if (!pack.clips.length && !pack.off.length) return say(t('Add or remove a sound first.'), true); $('pack-go').disabled = true;
   try {
-    const clips = []; for (const [i, c] of pack.clips.entries()) { say(t('Packing sound {a} of {b}…', { a: i + 1, b: pack.clips.length })); await new Promise((ok) => setTimeout(ok)); clips.push({ to: c.to, seconds: c.pcm.length / c.sr, ogg: await toOgg(Float32Array.from(c.pcm, (v) => v / 32767), c.sr) }); }
-    const all = files({ name: pack.name, off: pack.off, clips }, t('Made with villager-talker')), icon = await fetch('icons/192.png').then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null); if (icon) all['pack.png'] = new Uint8Array(icon);
+    const clips = []; for (const [i, c] of pack.clips.entries()) { say(t('Packing sound {a} of {b}…', { a: i + 1, b: pack.clips.length })); await new Promise((ok) => setTimeout(ok)); const x = Float32Array.from(c.pcm, (v) => v / 32767); clips.push({ to: c.to, jobs: c.jobs ?? [], seconds: x.length / c.sr, lips: lipsOf(x, c.sr), ogg: await toOgg(x, c.sr) }); }
+    const quiet = await toOgg(new Float32Array(4410), 44100);
+    const all = files({ name: pack.name, off: pack.off, clips }, t('Made with villager-talker'), quiet), icon = await fetch('icons/192.png').then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null); if (icon) all['pack.png'] = new Uint8Array(icon);
     made = new File([zip(all)], `${pack.name.normalize('NFD').replace(/[^\w -]+/g, '').trim().replace(/\s+/g, '_') || 'Villager_Pack'}.zip`, { type: 'application/zip' }); $('pack-share').hidden = !navigator.canShare?.({ files: [made] });
-    const a = document.createElement('a'); a.href = URL.createObjectURL(made); a.download = made.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4); $('pack-how').open = true; say(t('Your pack is ready: {n}', { n: made.name })); scene?.cheer();
+    const a = document.createElement('a'); a.href = URL.createObjectURL(made); a.download = made.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4); $('pack-how').open = true; say(t('Your pack is ready: {n}', { n: made.name })); scene?.cheer(); showMods(t('Your pack is ready: {n}', { n: made.name }));
   } catch (e) { console.warn('The pack failed.', e); say(t('The pack could not be made here. Reload the page and try again.'), true); }
   $('pack-go').disabled = false;
 };

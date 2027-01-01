@@ -10,7 +10,7 @@
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="manifest" href="app.webmanifest">
 <link rel="apple-touch-icon" href="icons/192.png">
-<link rel="stylesheet" href="style.css?v=0.26.1">
+<link rel="stylesheet" href="style.css?v=0.27.0">
 </head>
 <body>
 <header>
@@ -20,7 +20,7 @@
     <label lang="fr"><input type="radio" name="lang" value="fr"><span>FR</span></label>
   </div>
   <button id="gear" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>
-  <span id="version">v0.26.1</span>
+  <span id="version">v0.27.0</span>
 </header>
 
 <div id="stage">
@@ -132,13 +132,14 @@
   </section>
 
   <section id="pack" role="tabpanel" aria-labelledby="tab-pack" hidden>
-    <div class="card"><h2>Your Minecraft pack</h2><p class="hint">Choose a moment, then add as many sounds as you want. The game picks one at random.</p>
+    <div class="card"><h2>Your Minecraft pack</h2><p class="hint">Choose a moment and add your sounds. Each sound is for every villager, or only for the jobs you tick.</p>
       <div id="picks" role="group" aria-label="When should he say it?"></div></div>
     <div id="moments"></div>
     <div class="card" id="make">
       <label for="pack-name">Name of the pack</label><input id="pack-name" class="line" type="text" maxlength="40" autocomplete="off" value="My Villager Pack">
       <button id="pack-go" class="main">Create the pack</button>
       <div class="row"><button id="pack-share" hidden>Share</button><button id="pack-new">Start over</button></div>
+      <button id="mods-open" class="plain">Moving lips and job voices: what you need</button>
       <p class="hint">Works in Minecraft Java Edition, from 1.20 to the newest version. Not for Bedrock (phones and consoles).</p>
       <details id="pack-how"><summary>How to put it in the game</summary><ol><li>In Minecraft, open Options, then Resource Packs, then press "Open Pack Folder".</li><li>Move the .zip file into that folder. Do not unzip it.</li><li>Go back to the game, press the arrow on the pack, then Done.</li></ol></details>
     </div>
@@ -160,7 +161,7 @@
 
   <footer>Your voice never leaves this browser. Fan project: not an official Minecraft product, not approved by or associated with Mojang or Microsoft.</footer>
 </main>
-<dialog id="settings" aria-labelledby="settings-title">
+<dialog id="settings" class="sheet" aria-labelledby="settings-title">
   <div class="row"><h2 id="settings-title">Settings</h2><button id="settings-close">Close</button></div>
   <details id="app" class="card">
     <summary>Install as an app</summary>
@@ -188,6 +189,18 @@
     </details>
   </details>
 </dialog>
-<script type="module" src="js/app.js?v=0.26.1"></script>
+<dialog id="mods" class="sheet" aria-labelledby="mods-title">
+  <div class="row"><h2 id="mods-title">For better results, add 3 free mods</h2><button id="mods-close">Close</button></div>
+  <div class="card"><p id="mods-done" role="status" hidden></p>
+    <p>Your pack works without mods. Minecraft alone cannot move lips, so with these mods the same pack does more:</p>
+    <ul class="gains"><li>His mouth opens in time with your sounds, and only for the villager who talks.</li><li>Each job says its own lines at every moment. Without the mods, you hear a job's "Talking" lines only while he works.</li></ul></div>
+  <div class="card links"><a href="https://modrinth.com/mod/entitytexturefeatures" target="_blank" rel="noopener"><b>Entity Texture Features</b> <small>ETF</small></a><a href="https://modrinth.com/mod/entity-model-features" target="_blank" rel="noopener"><b>Entity Model Features</b> <small>EMF</small></a><a href="https://modrinth.com/mod/esf" target="_blank" rel="noopener"><b>Entity Sound Features</b> <small>ESF</small></a></div>
+  <div class="card"><ol><li>Install Fabric or NeoForge for your Minecraft version.</li><li>Download the three mods for that same version. You need all three.</li><li>Put them in the "mods" folder of Minecraft, then turn on your pack.</li></ol></div>
+</dialog>
+<dialog id="shelf" class="sheet" aria-labelledby="shelf-title">
+  <div class="row"><h2 id="shelf-title">From my library</h2><button id="shelf-close">Close</button></div>
+  <div class="card"><p class="hint" id="shelf-note"></p><ul id="shelf-list"></ul></div>
+</dialog>
+<script type="module" src="js/app.js?v=0.27.0"></script>
 </body>
 </html>

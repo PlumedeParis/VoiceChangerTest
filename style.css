@@ -142,7 +142,7 @@ body.drag #frame { outline: 6px dashed var(--em); outline-offset: 4px; }
 #picks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; } #picks button { padding: 8px 6px; line-height: 1.25; } #picks small { display: block; font-size: .8125rem; font-weight: 400; color: var(--soft); } #picks [aria-pressed=true] { background: var(--em); color: var(--on-em); } #picks [aria-pressed=true] small { color: inherit; }
 
 /* what you rarely need */
-#settings { width: min(480px, calc(100vw - 24px)); max-height: calc(100svh - 48px); padding: 18px; border: 0; border-radius: 20px; background: var(--sky); color: var(--ink); overflow-y: auto; } #settings::backdrop { background: rgb(8 14 10 / .6); } #settings[open] { display: grid; gap: 12px; } #settings > .row { justify-content: space-between; } #settings h2 { font-size: 1.375rem; } #settings > .row button { background: var(--card); }
+.sheet { width: min(480px, calc(100vw - 24px)); max-height: calc(100svh - 48px); padding: 18px; border: 0; border-radius: 20px; background: var(--sky); color: var(--ink); overflow-y: auto; } .sheet::backdrop { background: rgb(8 14 10 / .6); } .sheet[open] { display: grid; gap: 12px; } .sheet > .row { justify-content: space-between; } .sheet h2 { font-size: 1.375rem; } .sheet > .row button { background: var(--card); }
 .line { display: block; width: 100%; min-height: 50px; padding: 8px 14px; font: inherit; color: inherit; background: none; border: 2px solid var(--line); border-radius: 12px; }
 
 /* your saved sounds */
@@ -152,3 +152,11 @@ body.drag #frame { outline: 6px dashed var(--em); outline-offset: 4px; }
 #sounds canvas { display: block; width: 100%; height: 56px; margin-top: 8px; } #sounds .row { margin-top: 10px; gap: 8px; } #sounds .row button { flex: 1 1 auto; padding: 8px; font-size: .9375rem; white-space: nowrap; } #sounds .bad { color: var(--red); }
 @media (max-width: 400px) { .tabs b { font-size: .75rem; letter-spacing: -.01em; } #sounds .row { gap: 6px; } #sounds .row button { padding: 8px 6px; font-size: .875rem; } }
 [data-mode=library] #setup { display: none; } .pair button { padding-inline: 10px; white-space: nowrap; }
+
+/* the pack: who says it, your library, the mods */
+.moment li.mine { flex-wrap: wrap; } .moment .who { flex: 1 0 100%; margin: 0; padding: 0 8px 4px; } .moment .who summary { min-height: 40px; padding: 4px 0; font-size: .9375rem; font-weight: 500; color: var(--soft); } .jobs { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 0 8px; } .moment .jobs button { min-height: 44px; padding: 6px 12px; background: var(--card); font-size: .9375rem; font-weight: 500; text-decoration: none; } .moment .jobs [aria-pressed=true] { background: var(--em); color: var(--on-em); }
+.moment > .row { flex-wrap: wrap; gap: 8px; } .moment > .row button { flex: 1 1 auto; } .moment > .row .main { flex-basis: 100%; }
+.plain { width: 100%; margin-top: 10px; } .sheet > .row h2 { text-wrap: balance; } .sheet > .row button { flex: none; } .sheet p { margin: 0; } .sheet #mods-done { margin-bottom: 10px; font-weight: 600; color: var(--em); overflow-wrap: anywhere; } .gains, .sheet .card > ol { margin: 10px 0 0; padding-left: 20px; } .sheet .card > ol { margin: 0; } .gains li, .sheet .card > ol li { margin: 4px 0; }
+.links { display: grid; gap: 8px; } .links a { display: flex; justify-content: space-between; align-items: center; min-height: 48px; padding: 8px 14px; border-radius: 12px; background: var(--em); color: var(--on-em); text-decoration: none; } .links small { font-size: .875rem; }
+#shelf-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; } #shelf-list:empty { margin: 0; } #shelf-list li { display: flex; align-items: center; gap: 10px; margin: 0; } #shelf-list span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.moment li.mine .who > summary { margin: 0; padding: 4px 4px 4px 8px; }
