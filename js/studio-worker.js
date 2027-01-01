@@ -49,10 +49,10 @@ async function full({ audio, sr, opts, model, clip }) {
   if (heard?.key !== key) { heard = null; heard = { key, ...await understand(audio, sr, model, parts, opts.lang, (p) => tell(p * 0.35)) }; }
   return renderHd(audio, sr, model, parts, opts, tell, heard);
 }
-async function say({ text, lang, grunts }) {
-  const { ort, read, open } = await engine(SPEECH), style = JSON.parse(new TextDecoder().decode(await read('say-style'))), { script, tighten, noise } = await import('./chat-voice.js');
+async function say({ text, lang }) {
+  const { ort, read, open } = await engine(SPEECH), style = JSON.parse(new TextDecoder().decode(await read('say-style'))), { script, tighten } = await import('./chat-voice.js');
   const parts = script(text, 1e4), words = parts.filter((p) => p.say), out = []; let done = 0;
-  for (const p of parts) out.push(p.noise ? noise(p.noise, grunts, SAY_RATE) : tighten(await speak(p.say, lang, { ort, open, style }, (q) => postMessage({ stage: 'say', progress: (done + q) / words.length })), SAY_RATE, 0.3, 0.08)), done += p.say ? 1 : 0;
+  for (const p of parts) out.push(tighten(await speak(p.say, lang, { ort, open, style }, (q) => postMessage({ stage: 'say', progress: (done + q) / words.length })), SAY_RATE, 0.3, 0.08)), done++;
   const audio = new Float32Array(out.reduce((n, x) => n + x.length, 0) + SAY_RATE * 0.3); let at = SAY_RATE * 0.15; for (const x of out) { audio.set(x, at); at += x.length; } postMessage({ done: true, audio, sr: SAY_RATE }, [audio.buffer]);
 }
 // The chat keeps its parts open between answers. Each answer is cut into breaths, so he starts talking early, and his fixed answers were recorded ahead.
@@ -82,7 +82,7 @@ async function tell(text, d, c, fr, still, send, cut) {
   const ready = book && book[text]; if (ready) return send({ clip: ready.bytes.slice().buffer, track: ready.track, text, last: true }); // recorded ahead
   send({ making: true }); const rich = fr, parts = c.voice.script(text); let left = parts.reduce((n, p) => n + (p.say?.length ?? 0), 0);
   for (let i = 0; i < parts.length; i++) {
-    const p = parts[i], last = i === parts.length - 1; if (p.noise) { send({ noise: p.noise, wait: left * c.pace, last }); continue; }
+    const p = parts[i], last = i === parts.length - 1;
     const t = performance.now(), x = c.voice.tighten(await speak(p.say, d.lang, c.kit), SAY_RATE); await new Promise((ok) => setTimeout(ok)); if (!still()) return;
     const y = (rich && await studio(x, c)) || c.voice.villager(x, SAY_RATE, c.model, c.singer, d.voice); if (!still()) return; left -= p.say.length; c.pace = (performance.now() - t) / p.say.length; send({ part: { x: y.audio, sr: y.sr ?? c.voice.CHAT_RATE, track: y.track }, wait: left * c.pace, last }, [y.audio.buffer]);
   }

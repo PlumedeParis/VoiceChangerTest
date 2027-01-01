@@ -306,14 +306,10 @@ function showBag(bag) { const b = bag ?? bagOf() ?? { emerald: 10, wheat: 60, st
 function showOffer(o) { $('offer').hidden = !o; if (!o || !named) return; const fr = lang() === 'fr'; $('offer-take').textContent = named(...o.take, fr); $('offer-give').textContent = named(...o.give, fr); }
 // What he says comes in pieces. He starts once the rest will surely be ready in time, so he never stops halfway.
 function follow(s, from, long, k) { (function tick() { if (speaker !== s || s.ctx.currentTime >= from + long) return; const at = s.ctx.currentTime - from; if (at >= 0) { const i = Math.min(k.f0.length - 1, Math.floor(at / k.step)); face = { level: k.level[i], mouth: k.mouth[i], f0: k.f0[i] }; } requestAnimationFrame(tick); })(); }
-function grunt(kind) { // one of his real noises
-  const list = grunts?.filter((g) => (g.x.length / g.rate > 0.7) === (kind === 'hrmm')); if (!list?.length) return null; const g = list[Math.floor(Math.random() * list.length)], w = Math.round(g.rate * 0.02), n = Math.ceil(g.x.length / w), level = Float32Array.from({ length: n }, (_, i) => { let e = 0; for (let j = i * w; j < Math.min(g.x.length, (i + 1) * w); j++) e += g.x[j] ** 2; return Math.min(1, Math.sqrt(e / w) * 6); });
-  return { x: g.x.map((v) => v * 1.2), sr: g.rate, track: { step: 0.02, level, mouth: level, f0: Float32Array.from({ length: n }, (_, i) => g.f0[Math.floor(i * 0.02 * 20)] || 180) } };
-}
 async function hear(d, id) {
   const s = speaker; if (!s || id !== asked || s.broken && d.clip) return; $('counter').dataset.said = d.last ? 'all' : 'part'; const slot = { wait: d.wait ?? 0, last: !!d.last }; s.line.push(slot);
   if (d.clip) { try { slot.buf = await s.ctx.decodeAudioData(d.clip); slot.track = d.track; } catch { if (!s.broken && id === asked) { s.broken = true; s.line = []; clerk?.postMessage({ chat: 'read', live: true, read: d.text, id, lang: lang(), voice: chatVoice() }); } return; } } // a browser that cannot open the recording: said live
-  else { const p = d.part ?? grunt(d.noise); if (p) { slot.buf = s.ctx.createBuffer(1, p.x.length, p.sr); slot.buf.copyToChannel(p.x, 0); slot.track = p.track; } }
+  else { const p = d.part; if (p) { slot.buf = s.ctx.createBuffer(1, p.x.length, p.sr); slot.buf.copyToChannel(p.x, 0); slot.track = p.track; } }
   slot.done = true; if (speaker !== s || id !== asked) return; s.ctx.resume(); const wait = s.line.findIndex((q) => !q.done), ready = wait < 0 ? s.line : s.line.slice(0, wait); if (!ready.length) return; // always in order
   const { last, wait: rest } = ready[ready.length - 1], have = ready.reduce((n, q) => n + (q.buf?.duration ?? 0), 0) + (s.going ? Math.max(0, s.end - s.ctx.currentTime) : 0); if (!last && !s.going && have * 1000 < rest * 1.2 + 150) return; s.going = !last;
   say(''); for (const q of s.line.splice(0, ready.length)) { if (!q.buf) continue; const n = s.ctx.createBufferSource(); n.buffer = q.buf; n.connect(s.ctx.destination); const from = Math.max(s.end, s.ctx.currentTime + 0.05); s.end = from + q.buf.duration + (q.last ? 0.35 : 0.05); s.on.add(n); n.start(from); n.onended = () => { s.on.delete(n); if (!s.on.size) face = REST; }; follow(s, from, q.buf.duration, q.track); }
@@ -326,7 +322,7 @@ async function openShop() {
   w.onmessage = ({ data: d }) => {
     if (d.failed) return broke(); if (d.awake) { if (!thinking) { say(''); if ($('log').children.length === 1 && !speaker) { speaker = mouthpiece(); w.postMessage({ chat: 'read', read: $('log').textContent, id: asked, lang: lang(), voice: chatVoice() }); } } return; } if (d.stage || d.id !== asked) return;
     if (d.reply) { $('counter').dataset.said = 'part'; thinking = false; say(''); document.querySelector('#log .wait')?.remove(); bubble('him', d.reply.say, source(d.reply.from)); chips(d.reply.chips); showOffer(d.offer); keep('hrmm-bag', JSON.stringify(d.bag)); showBag(d.bag); if (d.reply.traded) scene?.cheer(); if (d.reply.search) bubble('him wait', '…'); }
-    if (d.making) say(t('His voice is loading…')); if (d.part || d.noise || d.clip) hear(d, d.id);
+    if (d.making) say(t('His voice is loading…')); if (d.part || d.clip) hear(d, d.id);
   };
   w.postMessage({ chat: 'wake', lang: lang(), model, singer, bag: bagOf() }); return w;
 }
