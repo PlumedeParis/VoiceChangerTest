@@ -49,10 +49,16 @@ async function full({ audio, sr, opts, model, clip }) {
   if (heard?.key !== key) { heard = null; heard = { key, ...await understand(audio, sr, model, parts, opts.lang, (p) => tell(p * 0.35)) }; }
   return renderHd(audio, sr, model, parts, opts, tell, heard);
 }
+// The reading voice, also kept: all its parts are opened at once, and stay open for the next words.
+let reader = null;
+const readerReady = () => (reader ??= (async () => {
+  const { ort, read, open } = await engine(SPEECH), had = {}; for (const n of SPEECH) if (/^say-(text|time|flow|sound)$/.test(n)) (had[n] = open(n)).catch(() => {});
+  return { ort, style: JSON.parse(new TextDecoder().decode(await read('say-style'))), open: async (n) => { const s = await had[n]; return { run: (x) => s.run(x), release() {} }; } };
+})().catch((e) => { reader = null; throw e; }));
 async function say({ text, lang }) {
-  const { ort, read, open } = await engine(SPEECH), style = JSON.parse(new TextDecoder().decode(await read('say-style'))), { script, tighten } = await import('./chat-voice.js');
+  const [kit, { script, tighten }] = await Promise.all([readerReady(), import('./chat-voice.js')]);
   const parts = script(text, 1e4), words = parts.filter((p) => p.say), out = []; let done = 0;
-  for (const p of parts) out.push(tighten(await speak(p.say, lang, { ort, open, style }, (q) => postMessage({ stage: 'say', progress: (done + q) / words.length })), SAY_RATE, 0.3, 0.08)), done++;
+  for (const p of parts) out.push(tighten(await speak(p.say, lang, kit, (q) => postMessage({ stage: 'say', progress: (done + q) / words.length })), SAY_RATE, 0.3, 0.08)), done++;
   const audio = new Float32Array(out.reduce((n, x) => n + x.length, 0) + SAY_RATE * 0.3); let at = SAY_RATE * 0.15; for (const x of out) { audio.set(x, at); at += x.length; } postMessage({ done: true, audio, sr: SAY_RATE }, [audio.buffer]);
 }
 // The chat keeps its parts open between answers. Each answer is cut into breaths, so he starts talking early, and his fixed answers were recorded ahead.
@@ -90,6 +96,7 @@ async function tell(text, d, c, fr, still, send, cut) {
 onmessage = async ({ data }) => {
   if (data.chat) { try { await chat(data); } catch (e) { console.warn('The chat failed.', e); postMessage({ failed: true, id: data.id }); } return; }
   if (data.text) { try { await say(data); } catch (e) { console.warn('Could not say it.', e); postMessage({ failed: true }); } return; }
+  if (data.warm === 'reader') { readerReady().catch(() => {}); return; }
   if (data.warm) { prepare(data.warm).catch(() => {}); return; } // the real try reports what went wrong
   const { audio, sr, model, grunts } = data, { hum, pitch, chatter } = data.opts, opts = data.opts = grunts ? { ...data.opts, hum: Math.min(0.1, hum), chatter: false } : data.opts;
   let r; try { r = await full(data); } catch (e) { console.warn('The voice failed.', e); return postMessage({ failed: true }); }

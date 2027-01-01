@@ -152,18 +152,27 @@ function load(x, sr, name) {
 }
 // Typed words: a plain voice says them first, and that clip goes through the same steps as a recording.
 const lang = () => document.querySelector('[name=lang]:checked').value;
+// On devices with enough memory the reading voice stays ready for a while, next to the villager's.
+const roomy = (navigator.deviceMemory ?? (/Android|iPhone|iPad/.test(navigator.userAgent) ? 2 : 8)) >= 4; let book = null, bookFor = 0;
+const shutBook = () => { clearTimeout(bookFor); book?.terminate(); book = null; }, keepBook = (w) => { shutBook(); w.onmessage = w.onerror = null; book = w; bookFor = setTimeout(shutBook, 120e3); };
+const openBook = () => { clearTimeout(bookFor); const w = book ?? new Worker(new URL('./studio-worker.js', import.meta.url), { type: 'module' }); book = null; return w; };
+let opening = false;
+async function getReady() { // while you are still typing
+  if (!roomy || opening || busy || worker) return; opening = true;
+  try { await wake(); if (!book && (await stored(SPEECH).catch(() => 0)) >= sizeOf(SPEECH) && !book && !worker) { const w = openBook(); w.postMessage({ warm: 'reader' }); keepBook(w); } } finally { opening = false; }
+}
 async function speakWords() {
   const text = $('words').value.trim(); if (!text || busy || tape || !await installed(SPEECH, speakWords)) return;
-  stopPlay(); dismiss(); worker?.terminate(); $('bar').style.width = 0; const w = worker = new Worker(new URL('./studio-worker.js', import.meta.url), { type: 'module' }); $('say').disabled = true; say(t('He is reading your words…'));
-  const end = () => { w.terminate(); if (worker === w) worker = null; canSay(); }, fail = () => { end(); say(t('Those words could not be spoken here. Check your connection and try again.'), true); }; w.onerror = fail;
+  stopPlay(); $('say').disabled = true; worker?.terminate(); worker = null; if (roomy) await wake(); else dismiss(); if (worker || busy) return canSay(); $('bar').style.width = 0; const w = worker = openBook(); $('say').disabled = true; say(t('He is reading your words…'));
+  const end = (good) => { const mine = worker === w; if (mine) worker = null; if (good && mine && roomy) keepBook(w); else w.terminate(); canSay(); }, fail = () => { end(); say(t('Those words could not be spoken here. Check your connection and try again.'), true); }; w.onerror = fail;
   w.onmessage = ({ data: d }) => {
     if (d.failed) return fail(); if (d.stage === 'fetch') return say(t('Fetching the speaking part, only this once: {a} of {b}', { a: Math.round(d.progress * d.mb), b: MB(d.mb * 1e6) })); if (d.stage) return say(t('Reading your words: {n}%', { n: Math.round(d.progress * 100) }));
-    end(); showStored(); load(d.audio.subarray(0, MAX * d.sr), d.sr, 'villager-says');
+    end(true); showStored(); load(d.audio.subarray(0, MAX * d.sr), d.sr, 'villager-says');
   };
-  loadingGrunts.then(() => { if (worker === w) w.postMessage({ text, lang: lang(), grunts }); });
+  w.postMessage({ text, lang: lang() });
 }
 const canSay = () => { $('say').disabled = !/[\p{L}\p{N}]/u.test($('words').value); };
-$('words').oninput = canSay; $('say').onclick = speakWords;
+$('words').oninput = () => { canSay(); getReady(); }; $('words').onfocus = getReady; $('say').onclick = speakWords;
 $('words').onkeydown = (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !$('say').disabled) { e.preventDefault(); speakWords(); } };
 // Your language is also the page's language.
 const langHint = () => { speak(lang()); $('words').lang = lang(); for (const id of ['hum', 'pitch', 'rasp', 'speed', 'act']) paint(id); showStored(); checkSetup(); };
@@ -173,7 +182,7 @@ async function convert(again = false) {
   const mine = input; if (!await installed(NEEDS[who()], convert) || input !== mine) return;
   if (!model || !grunts) { await loading; await loadingGrunts; await loadingGoofy; if (input !== mine) return; if (!model) return say(t('A part of this page did not load. Check your connection and reload the page.'), true); } stopPlay(); if (worker) { worker.terminate(); worker = null; } output = null; $('play-out').disabled = true; $('save').disabled = $('share').disabled = $('to-pack').disabled = true; $('to-which').hidden = true; draw($('w-out'), null);
   const w = worker = hire(); say(t('He is thinking it over…'));
-  const fail = () => { w.terminate(); if (worker === w) worker = null; $('bar').style.width = 0; if (again !== true) return convert(true); /* a fresh start frees memory */ say(t('This device ran out of room for the AI. Close other tabs and apps, or try a shorter clip.'), true); };
+  const fail = () => { w.terminate(); if (worker === w) worker = null; $('bar').style.width = 0; shutBook(); if (again !== true) return convert(true); /* a fresh start frees memory */ say(t('This device ran out of room for the AI. Close other tabs and apps, or try a shorter clip.'), true); };
   worker.onerror = fail;
   worker.onmessage = ({ data: d }) => {
     if (d.failed) return fail(); if (d.stage === 'fetch') say(t('Fetching the full villager voice, only this once: {a} of {b}', { a: Math.round(d.progress * d.mb), b: MB(d.mb * 1e6) })); else if (d.stage) say(t(d.progress < 0.35 ? 'He is listening to your words…' : d.progress < 0.95 ? 'He is saying it his way…' : 'Polishing…'));
@@ -271,7 +280,7 @@ async function showStored() {
 }
 $('ai-delete').onclick = async () => {
   if (!confirm(t('Delete the AI from this device? Using Studio again will download {n}.', { n: MB(sizeOf(ALL)) }))) return;
-  const working = !!worker; dismiss(); worker?.terminate(); worker = null; $('bar').style.width = 0; $('ai-delete').disabled = true;
+  const working = !!worker; dismiss(); shutBook(); worker?.terminate(); worker = null; $('bar').style.width = 0; $('ai-delete').disabled = true;
   const left = await remove().catch(() => -1); await showStored(); checkSetup(); $('ai').open = true; $('ai-check').hidden = false; $('ai-check').open = true;
   put($('ai-result'), left === 0 ? 'Deleted. The page looked again and found none of it left.' : 'Some of it could not be deleted. Close other tabs of this site and try again.'); $('ai-result').classList.toggle('bad', left !== 0);
   if (working) say(t('Stopped, because the AI was deleted.'));
@@ -317,7 +326,7 @@ async function hear(d, id) {
 const mouthpiece = () => ({ ctx: new AudioContext(), on: new Set(), line: [], end: 0, going: false });
 async function openShop() {
   if (clerk) return clerk; await Promise.all([loading, loadingVoice, names]); if (clerk || $('chat').hidden) return clerk; if (!model || !singer) { say(t('A part of this page did not load. Check your connection and reload the page.'), true); return null; }
-  const w = clerk = new Worker(new URL('./studio-worker.js', import.meta.url), { type: 'module' }); say(t('He is walking to the counter…'));
+  shutBook(); const w = clerk = new Worker(new URL('./studio-worker.js', import.meta.url), { type: 'module' }); say(t('He is walking to the counter…'));
   const broke = () => { if (clerk !== w) return; leaveChat(); say(t('He could not answer here. Close other tabs and apps, then try again.'), true); }; w.onerror = broke;
   w.onmessage = ({ data: d }) => {
     if (d.failed) return broke(); if (d.awake) { if (!thinking) { say(''); if ($('log').children.length === 1 && !speaker) { speaker = mouthpiece(); w.postMessage({ chat: 'read', read: $('log').textContent, id: asked, lang: lang(), voice: chatVoice() }); } } return; } if (d.stage || d.id !== asked) return;

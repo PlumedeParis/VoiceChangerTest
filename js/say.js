@@ -17,7 +17,7 @@ export function sentences(text, most = 220) { // short enough to say in one brea
 // Very short sentences read alone lose words, so they are read together with their neighbours.
 export function together(list, least = 60, most = 220) { const out = []; for (const s of list) { const l = out[out.length - 1]; if (l && (l.length < least || s.length < least) && l.length + s.length < most) out[out.length - 1] += ` ${s}`; else out.push(s); } return out; }
 // A short sentence read on its own loses words ("want to" is gone), so he first says another one, which is cut off again.
-const SHORT = 60, LEAD = { en: 'I have something very important to tell you now.', fr: 'J’ai quelque chose de très important à te dire maintenant.' };
+const SHORT = 60, LEAD = { en: 'Listen to me carefully now.', fr: 'J’ai quelque chose de très important à te dire maintenant.' };
 export function afterLead(x, share, sr = SAY_RATE) { // where the first sentence ends: the clearest silence near where its share of the letters says it is
   const w = Math.round(sr / 100), n = Math.floor(x.length / w), e = Float32Array.from({ length: n }, (_, i) => { let s = 0; for (let j = i * w; j < (i + 1) * w; j++) s += x[j] * x[j]; return Math.sqrt(s / w); }), top = Math.max(...e) * 0.025, near = share * n;
   let best = 0, cut = Math.round(near); for (let i = Math.round(near * 0.65); i < Math.min(n, near * 1.35); i++) if (e[i] < top) { let j = i; while (j < n && e[j] < top) j++; const good = (j - i) * (1 - 0.8 * Math.abs((i + j) / 2 - near) / (0.35 * near + 1)); if (j < n - 8 && good > best) { best = good; cut = j; } i = j; } return Math.max(0, cut - 6) * w;
