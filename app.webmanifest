@@ -1,13 +1,13 @@
 {
- "name": "Hrmm: villager voice changer",
- "short_name": "Hrmm",
+ "name": "villager-talker",
+ "short_name": "villager-talker",
  "description": "Talk like a villager, live or as a finished recording.",
  "id": "./",
  "start_url": "./",
  "scope": "./",
  "display": "standalone",
- "background_color": "#ffdcc7",
- "theme_color": "#ffdcc7",
+ "background_color": "#eef1ec",
+ "theme_color": "#eef1ec",
  "icons": [
   {
    "src": "icons/192.png",

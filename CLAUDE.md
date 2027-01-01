@@ -1,4 +1,4 @@
-# Hrmm
+# villager-talker
 
 The page shows its version at the top right. Raise it with every change users can notice, in both
 `index.html` (`#version`) and `package.json`; a test checks that they match.

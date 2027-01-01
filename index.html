@@ -3,23 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#ffdcc7">
+<meta name="theme-color" content="#eef1ec">
 <link rel="preload" href="fonts/rubik-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-<title>Hrmm: villager voice changer</title>
+<title>villager-talker: villager voice changer</title>
 <meta name="description" content="Talk like a Minecraft villager, live or as a finished recording. Runs in your browser.">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 10' shape-rendering='crispEdges'><path fill='%23bd8b72' d='M0 0h8v10H0z'/><path fill='%23412c23' d='M1 3h6v1H1z'/><path fill='%23fff' d='M1 4h1v1H1zM6 4h1v1H6z'/><path fill='%23127a2c' d='M2 4h1v1H2zM5 4h1v1H5z'/><path fill='%239c6a54' d='M3 5h2v4H3z'/></svg>">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="manifest" href="app.webmanifest">
 <link rel="apple-touch-icon" href="icons/192.png">
-<link rel="stylesheet" href="style.css?v=0.24.4">
+<link rel="stylesheet" href="style.css?v=0.25.0">
 </head>
 <body>
 <header>
-  <h1>Hrmm</h1>
+  <h1>villager-talker</h1>
   <div id="lang" class="seg small" role="radiogroup" aria-label="Which language do you speak or type?">
-    <label><input type="radio" name="lang" value="en" checked><span>English</span></label>
-    <label lang="fr"><input type="radio" name="lang" value="fr"><span>Français</span></label>
+    <label><input type="radio" name="lang" value="en" checked><span>EN</span></label>
+    <label lang="fr"><input type="radio" name="lang" value="fr"><span>FR</span></label>
   </div>
-  <span id="version">v0.24.4</span>
+  <button id="gear" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>
+  <span id="version">v0.25.0</span>
 </header>
 
 <div id="stage">
@@ -39,10 +40,10 @@
   </section>
 
   <div class="seg tabs" role="tablist" aria-label="Mode">
-    <button role="tab" id="tab-studio" aria-controls="studio" aria-selected="true"><b>Studio</b> <small>Best quality</small></button>
-    <button role="tab" id="tab-live" aria-controls="live" aria-selected="false" tabindex="-1"><b>Instant</b> <small>Live, while you talk</small></button>
-    <button role="tab" id="tab-chat" aria-controls="chat" aria-selected="false" tabindex="-1"><b>Chat</b> <small>Trade with him</small></button>
-    <button role="tab" id="tab-pack" aria-controls="pack" aria-selected="false" tabindex="-1"><b>Pack</b> <small>For Minecraft</small></button>
+    <button role="tab" id="tab-studio" aria-controls="studio" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg><b>Studio</b> <small>Best quality</small></button>
+    <button role="tab" id="tab-live" aria-controls="live" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2.2"/><path d="M7.8 16.2a6 6 0 0 1 0-8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 19.1a10 10 0 0 1 0-14.2M19.1 4.9a10 10 0 0 1 0 14.2"/></svg><b>Instant</b> <small>Live, while you talk</small></button>
+    <button role="tab" id="tab-chat" aria-controls="chat" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11h-9l-4 4v-4H4z"/></svg><b>Chat</b> <small>Trade with him</small></button>
+    <button role="tab" id="tab-pack" aria-controls="pack" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></svg><b>Pack</b> <small>For Minecraft</small></button>
   </div>
 
   <section id="live" role="tabpanel" aria-labelledby="tab-live" hidden>
@@ -78,8 +79,8 @@
 
   <section id="studio" role="tabpanel" aria-labelledby="tab-studio">
     <div id="who" role="radiogroup" aria-label="Which villager?">
-      <label><input type="radio" name="who" value="news" checked><svg viewBox="0 0 12 14" shape-rendering="crispEdges" aria-hidden="true"><path fill="#c68f73" d="M1 0h10v12H1z"/><path fill="#a9745b" d="M1 8h10v4H1z"/><path fill="#8a5a45" d="M1 11h10v1H1z"/><path fill="#3b241a" d="M2 4h8v1H2z"/><path fill="#fff" d="M2 5h1v1H2zM9 5h1v1H9z"/><path fill="#127a2c" d="M3 5h1v1H3zM8 5h1v1H8z"/><path fill="#8f5c46" d="M5 5h2v5H5z"/><path fill="#1f2a44" d="M1 12h10v2H1z"/><path fill="#fff" d="M4 12h4v2H4z"/><path fill="#c8322b" d="M5.5 12h1v2h-1z"/></svg><span><b>Newsreader</b> <small>Clear and dramatic</small></span></label>
-      <label><input type="radio" name="who" value="goofy"><svg viewBox="0 0 12 14" shape-rendering="crispEdges" aria-hidden="true"><path fill="#c68f73" d="M1 0h10v12H1z"/><path fill="#a9745b" d="M1 8h10v4H1z"/><path fill="#8a5a45" d="M1 11h10v1H1z"/><path fill="#3b241a" d="M2 2h3v1H2zM7 4h3v1H7z"/><path fill="#fff" d="M2 4h2v2H2zM8 5h2v1H8z"/><path fill="#127a2c" d="M3 5h1v1H3zM8 5h1v1H8z"/><path fill="#8f5c46" d="M5 5h2v5H5z"/><path fill="#3b241a" d="M3 10h6v1H3z"/><path fill="#e8626b" d="M7 10h2v2H7z"/><path fill="#7a4a33" d="M1 12h10v2H1z"/></svg><span><b>Goofy villager</b> <small>Silly, through the nose</small></span></label>
+      <label><input type="radio" name="who" value="news" checked><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#dc9560" d="M0 0h48v48H0z"/><path fill="#b9703f" d="M0 30h48v18H0z"/><path fill="#2b1a12" d="M7 15q17-6 34 0v5q-17-6-34 0z"/><path fill="#fff" d="M8 20h12v8H8zM28 20h12v8H28z"/><path fill="#12924a" d="M14 21h6v6h-6zM28 21h6v6h-6z"/><path fill="#2a0f0a" d="M11 34h26v8H11z"/><path fill="#fff6e6" d="M13 34h22v2.500H13z"/><path fill="#c9773f" d="M19 22h8v17h-8z"/><path fill="#98542a" d="M27 22h3v17h-3z"/><path fill="#844420" d="M19 39h11v2H19z"/></svg><span><b>Newsreader</b> <small>Clear and dramatic</small></span></label>
+      <label><input type="radio" name="who" value="goofy"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#dc9560" d="M0 0h48v48H0z"/><path fill="#b9703f" d="M0 30h48v18H0z"/><path fill="#2b1a12" d="M7 9l15 2v5L7 14zM26 17l15-7v5l-15 7z"/><path fill="#fff" d="M8 18h12v10H8zM28 23h12v5H28z"/><path fill="#12924a" d="M14 20h6v6h-6zM28 23h6v5h-6z"/><path fill="#2a0f0a" d="M11 35h26v4H11z"/><path fill="#e2606c" d="M29 37h7v8h-7z"/><path fill="#c9773f" d="M19 22h8v17h-8z"/><path fill="#98542a" d="M27 22h3v17h-3z"/><path fill="#844420" d="M19 39h11v2H19z"/></svg><span><b>Goofy villager</b> <small>Silly, through the nose</small></span></label>
     </div>
     <div class="card">
       <div id="how" class="seg" role="radiogroup" aria-label="How do you want to give him words?">
@@ -124,7 +125,8 @@
   </section>
 
   <section id="pack" role="tabpanel" aria-labelledby="tab-pack" hidden>
-    <div class="card"><h2>Your Minecraft pack</h2><p class="hint">Add as many sounds as you want. When there are several, the game picks one at random.</p></div>
+    <div class="card"><h2>Your Minecraft pack</h2><p class="hint">Choose a moment, then add as many sounds as you want. The game picks one at random.</p>
+      <div id="picks" role="group" aria-label="When should he say it?"></div></div>
     <div id="moments"></div>
     <div class="card" id="make">
       <label for="pack-name">Name of the pack</label><input id="pack-name" type="text" maxlength="40" autocomplete="off" value="My Villager Pack">
@@ -138,7 +140,7 @@
 
   <details id="tune" class="card">
     <summary>Change his voice</summary>
-    <label for="hum">Hrmm <output></output></label><input type="range" id="hum" min="0" max="1" step="0.01">
+    <label for="hum">Hummm <output></output></label><input type="range" id="hum" min="0" max="1" step="0.01">
     <label for="pitch">Pitch <output></output></label><input type="range" id="pitch" min="-7" max="12" step="0.5">
     <label for="rasp">Grumble <output></output></label><input type="range" id="rasp" min="0" max="2" step="0.05">
     <div id="extra">
@@ -149,9 +151,13 @@
     <button id="reset">Back to normal</button>
   </details>
 
+  <footer>Your voice never leaves this browser. Fan project: not an official Minecraft product, not approved by or associated with Mojang or Microsoft.</footer>
+</main>
+<dialog id="settings" aria-labelledby="settings-title">
+  <div class="row"><h2 id="settings-title">Settings</h2><button id="settings-close">Close</button></div>
   <details id="app" class="card">
     <summary>Install as an app</summary>
-    <p class="hint">Hrmm gets its own icon and window, and works without internet.</p>
+    <p class="hint">villager-talker gets its own icon and window, and works without internet.</p>
     <button id="app-go" class="main" hidden>Install the app</button>
     <ul id="app-steps">
       <li><b>Android:</b> <span>open the browser menu (three dots), then "Add to home screen" or "Install app".</span></li>
@@ -174,8 +180,7 @@
       <p class="hint">The page itself and your settings stay. To remove those too, delete the site's data on that same screen.</p>
     </details>
   </details>
-  <footer>Your voice never leaves this browser. Fan project: not an official Minecraft product, not approved by or associated with Mojang or Microsoft.</footer>
-</main>
-<script type="module" src="js/app.js?v=0.24.4"></script>
+</dialog>
+<script type="module" src="js/app.js?v=0.25.0"></script>
 </body>
 </html>

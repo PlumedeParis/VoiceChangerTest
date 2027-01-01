@@ -15,7 +15,7 @@ export function files(pack, about = '') { // pack: { name, off: ['idle1', …], 
   for (const m of MOMENTS) {
     const mine = pack.clips.filter((c) => c.to === m.id); if (!mine.length && !m.old.some((o) => off.has(o))) continue; // untouched: the game's own
     const list = m.old.filter((o) => !off.has(o)).map((o) => `mob/villager/${o}`);
-    mine.forEach((c, i) => { const n = `villager/${m.id}${i + 1}`; out[`assets/hrmm/sounds/${n}.ogg`] = c.ogg; list.push(c.seconds > 10 ? { name: `hrmm:${n}`, stream: true } : `hrmm:${n}`); });
+    mine.forEach((c, i) => { const n = `villager/${m.id}${i + 1}`; out[`assets/villager_talker/sounds/${n}.ogg`] = c.ogg; list.push(c.seconds > 10 ? { name: `villager_talker:${n}`, stream: true } : `villager_talker:${n}`); });
     for (const e of m.events) sounds[`entity.villager.${e}`] = { replace: true, subtitle: `subtitles.entity.villager.${e}`, sounds: list };
   }
   out['assets/minecraft/sounds.json'] = json(sounds); return out;

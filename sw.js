@@ -1,7 +1,7 @@
 // GitHub Pages cannot send the two headers that let a page use several processor cores. This adds them.
 // It also asks for the newest version of every file, so an update never mixes old and new ones,
 // and keeps one whole copy of the page (never half of a new one) for when there is no internet.
-const PAGE = ['./', 'style.css', 'app.webmanifest', 'icons/192.png', 'icons/512.png', 'fonts/rubik-latin-wght-normal.woff2',
+const PAGE = ['./', 'style.css', 'app.webmanifest', 'icons/192.png', 'icons/512.png', 'icons/icon.svg', 'fonts/rubik-latin-wght-normal.woff2',
   ...['ai', 'app', 'chat-talk', 'chat-trades', 'chat-voice', 'chat', 'echo', 'engine', 'grunts', 'hd', 'mouth-worker', 'mouth', 'net', 'pack', 'profile', 'say', 'scene', 'studio-worker', 'understand', 'voice-store', 'voice', 'wiki', 'words', 'worklet'].map((n) => `js/${n}.js`),
   ...['mouth-cores', 'mouth-fma-cores', 'mouth-fma', 'mouth', 'voice'].map((n) => `js/${n}.wasm`), ...['villager', 'voice', 'grunts', 'goofy-grunts', 'chat-bank'].map((n) => `model/${n}.bin`),
   'vendor/three.min.js', 'vendor/ogg/encoder.min.js', 'vendor/ogg/ogg.wasm', 'vendor/ort/ort.wasm.min.mjs', 'vendor/ort/ort-wasm-simd-threaded.mjs'];

@@ -1,5 +1,7 @@
 // The page in two languages. English is written where it is used; this is the French for each piece.
 export const FR = {
+  'Settings': 'Réglages', 'Close': 'Fermer', '{n} sounds': '{n} sons', '1 sound': '1 son', 'silent': 'silencieux', 'EN': 'EN', 'FR': 'FR', 'Hummm': 'Hummm', 'villager-talker': 'villager-talker',
+  'Choose a moment, then add as many sounds as you want. The game picks one at random.': 'Choisis un moment, puis ajoute autant de sons que tu veux. Le jeu en choisit un au hasard.',
   "Pack": "Pack",
   "For Minecraft": "Pour Minecraft",
   "Sound for your pack:": "Son pour ton pack :",
@@ -45,11 +47,11 @@ export const FR = {
   "Remove all your sounds from this pack and start over?": "Enlever tous tes sons de ce pack et recommencer ?",
   "Add or remove a sound first.": "Ajoute ou enlève d’abord un son.",
   "Packing sound {a} of {b}…": "Son {a} sur {b}…",
-  "Made with Hrmm": "Fait avec Hrmm",
+  "Made with villager-talker": "Fait avec villager-talker",
   "Your pack is ready: {n}": "Ton pack est prêt : {n}",
   "The pack could not be made here. Reload the page and try again.": "Le pack n’a pas pu être créé ici. Recharge la page et réessaie.",
   "Sharing did not work here.": "Le partage n’a pas marché ici.",
-  'Hrmm: villager voice changer': 'Hrmm : la voix de villageois',
+  'villager-talker: villager voice changer': 'villager-talker : la voix de villageois',
   'A villager in a blocky village, moving along with your voice': 'Un villageois dans un village en blocs, qui bouge avec ta voix',
   'Mode': 'Mode', 'Instant': 'Instantané', 'Studio': 'Studio', 'How do you listen?': 'Comment écoutes-tu ?', 'Speakers': 'Haut-parleurs', 'Headphones': 'Casque', 'Start talking': 'Commencer à parler', 'Stop': 'Arrêter',
   'English only for now.': 'En anglais seulement pour l’instant.', 'En français, utilise Studio.': 'Pour parler français, utilise Studio.',
@@ -67,7 +69,7 @@ export const FR = {
   'To check without trusting this page, reload first, then open your browser\'s settings, find the list of stored site data (in Chrome: Settings, Site settings) and look for': 'Pour vérifier sans croire cette page : recharge-la, ouvre les paramètres de ton navigateur, trouve la liste des données des sites (dans Chrome : Paramètres, Paramètres des sites) et cherche',
   '. It should be gone or very small. The number can take a moment to update.': '. Il doit avoir disparu ou être très petit. Le nombre peut mettre un moment à changer.',
   'The page itself and your settings stay. To remove those too, delete the site\'s data on that same screen.': 'La page et tes réglages restent. Pour les enlever aussi, supprime les données du site sur ce même écran.',
-  'Which villager?': 'Quel villageois ?', 'Newsreader': 'Présentateur', 'Goofy villager': 'Villageois rigolo', 'Hrmm': 'Hrmm', 'Pitch': 'Hauteur', 'Grumble': 'Grognement', 'Acting': 'Jeu d’acteur', 'Speed': 'Vitesse', 'Grunt in long pauses': 'Grogner dans les longues pauses',
+  'Which villager?': 'Quel villageois ?', 'Newsreader': 'Présentateur', 'Goofy villager': 'Villageois rigolo', 'Pitch': 'Hauteur', 'Grumble': 'Grognement', 'Acting': 'Jeu d’acteur', 'Speed': 'Vitesse', 'Grunt in long pauses': 'Grogner dans les longues pauses',
   'Your voice never leaves this browser. Fan project: not an official Minecraft product, not approved by or associated with Mojang or Microsoft.': 'Ta voix ne quitte jamais ce navigateur. Projet de fan : ce n’est pas un produit Minecraft officiel, et il n’est ni approuvé par Mojang ou Microsoft, ni associé à eux.',
   'This browser cannot use the microphone here. Open the page over https in a current browser.': 'Ce navigateur ne peut pas utiliser le micro ici. Ouvre la page en https dans un navigateur récent.',
   'The microphone is blocked. Allow it for this site in your browser, then try again.': 'Le micro est bloqué. Autorise-le pour ce site dans ton navigateur, puis réessaie.',
@@ -101,7 +103,7 @@ export const FR = {
   'only words': 'que des mots',
   'some in pauses': 'quelques-uns dans les pauses',
   'in every pause': 'dans chaque pause',
-  'no words, only hrmm': 'aucun mot, que des hrmm',
+  'no words, only hummm': 'aucun mot, que des hummm',
   'Delete the AI from this device? Using Studio again will download {n}.': 'Supprimer l’IA de cet appareil ? Pour réutiliser Studio, il faudra télécharger {n}.',
   'Talk like a villager': 'Parle comme un villageois',
   'Best quality': 'La meilleure qualité',
@@ -123,7 +125,7 @@ export const FR = {
   'Storage': 'Stockage',
   'Could not start. Read what he says in his bubble.': 'Impossible de démarrer. Lis ce qu’il dit dans sa bulle.',
   'Install as an app': 'Installer comme une appli',
-  'Hrmm gets its own icon and window, and works without internet.': 'Hrmm a sa propre icône et sa fenêtre, et marche sans internet.',
+  'villager-talker gets its own icon and window, and works without internet.': 'villager-talker a sa propre icône et sa fenêtre, et marche sans internet.',
   'Install the app': 'Installer l’appli',
   'Android:': 'Android :',
   'open the browser menu (three dots), then "Add to home screen" or "Install app".': 'ouvre le menu du navigateur (trois points), puis « Ajouter à l’écran d’accueil » ou « Installer l’application ».',
@@ -148,11 +150,11 @@ export const FR = {
   "His voice is loading…": "Sa voix charge…",
   "He is walking to the counter…": "Il marche vers le comptoir…",
   "He could not answer here. Close other tabs and apps, then try again.": "Il n’a pas pu répondre ici. Ferme d’autres onglets et applis, puis réessaie.",
-  "Hrmm! A customer! Buying or selling? You can also ask me about Minecraft.": "Hrmm ! Un client ! Tu achètes ou tu vends ? Tu peux aussi me poser des questions sur Minecraft.",
+  "Hummm! A customer! Buying or selling? You can also ask me about Minecraft.": "Hummm ! Un client ! Tu achètes ou tu vends ? Tu peux aussi me poser des questions sur Minecraft.",
   "Show me your trades": "Montre tes échanges",
   "What do you buy?": "Tu achètes quoi ?",
   "How do I find diamonds?": "Où trouver des diamants ?",
-  'Installed. Look for the Hrmm icon.': 'Installé. Cherche l’icône Hrmm.',
+  'Installed. Look for the villager-talker icon.': 'Installé. Cherche l’icône villager-talker.',
 };
 let french = false;
 export const t = (en, vars = {}) => ((french && FR[en]) || en).replace(/\{(\w)\}/g, (_, k) => vars[k]);
@@ -162,7 +164,7 @@ export const MB = (n) => `${Math.round(n / 1e6)}\u00a0${french ? 'Mo' : 'MB'}`;
 const was = new WeakMap(), ATTR = ['aria-label', 'placeholder'];
 export function put(el, en, vars) { el.textContent = t(en, vars); if (el.firstChild) was.set(el.firstChild, { en, vars }); }
 export function speak(lang) {
-  french = lang === 'fr'; document.documentElement.lang = lang; document.title = t('Hrmm: villager voice changer');
+  french = lang === 'fr'; document.documentElement.lang = lang; document.title = t('villager-talker: villager voice changer');
   const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n;
   while ((n = w.nextNode())) { if (n.parentElement.closest('script, h1, #status, #version')) continue; let o = was.get(n); if (!o) { const en = n.data.trim(); if (!FR[en]) continue; was.set(n, o = { en, a: n.data.match(/^\s*/)[0], b: n.data.match(/\s*$/)[0] }); } n.data = (o.a || '') + t(o.en, o.vars) + (o.b || ''); }
   for (const a of ATTR) for (const e of document.querySelectorAll(`[${a}]`)) { const k = `en-${a}`, en = e.getAttribute(`data-${k}`) ?? e.getAttribute(a); if (FR[en]) { e.setAttribute(`data-${k}`, en); e.setAttribute(a, t(en)); } }

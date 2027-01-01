@@ -98,7 +98,7 @@ function stopLive() { if (!live) return; $('call-note').textContent = ''; live.c
 $('go').onclick = () => (live ? stopLive() : startLive());
 const restart = () => { if (live) { stopLive(); startLive(); } };
 $('mic').onchange = restart;
-for (const r of document.querySelectorAll('[name=who]')) r.onchange = () => { keep('hrmm-who', r.value); convert(); };
+for (const r of document.querySelectorAll('[name=who]')) r.onchange = () => { keep('hrmm-who', r.value); scene?.who(r.value); convert(); };
 const who = () => document.querySelector('[name=who]:checked').value;
 for (const r of document.querySelectorAll('[name=ears]')) r.onchange = () => { keep('hrmm-ears', r.value); earHint(); restart(); };
 $('sink').onchange = () => live?.ctx.setSinkId($('sink').value).catch(() => say(t('Could not use that output.'), true));
@@ -243,7 +243,7 @@ $('save').onclick = () => {
 // --- shared controls ----------------------------------------------------------
 const TEXT = {
   act: (v) => (v < 0.15 ? 'calm' : v < 0.75 ? 'a little' : v < 1.25 ? 'like the news' : 'over the top'),
-  hum: (v) => (v < 0.15 ? 'only words' : v < 0.5 ? 'some in pauses' : v < 0.9 ? 'in every pause' : 'no words, only hrmm'),
+  hum: (v) => (v < 0.15 ? 'only words' : v < 0.5 ? 'some in pauses' : v < 0.9 ? 'in every pause' : 'no words, only hummm'),
   pitch: (v) => (v ? `${v > 0 ? '+' : ''}${v}` : 'normal'), rasp: (v) => (v < 0.4 ? 'smooth' : v < 1.4 ? 'normal' : 'gravelly'), speed: (v) => (Math.abs(v - 1) < 0.02 ? 'like you' : t(v > 1 ? '{n}% faster' : '{n}% slower', { n: Math.round(Math.abs(v - 1) * 100) })),
 };
 function paint(id) { const e = $(id); e.style.setProperty('--v', `${(e.value - e.min) / (e.max - e.min) * 100}%`); const now = t(TEXT[id](+e.value)); e.previousElementSibling.querySelector('output').textContent = now; e.setAttribute('aria-valuetext', now); }
@@ -281,16 +281,17 @@ async function showStored() {
 $('ai-delete').onclick = async () => {
   if (!confirm(t('Delete the AI from this device? Using Studio again will download {n}.', { n: MB(sizeOf(ALL)) }))) return;
   const working = !!worker; dismiss(); shutBook(); worker?.terminate(); worker = null; $('bar').style.width = 0; $('ai-delete').disabled = true;
-  const left = await remove().catch(() => -1); await showStored(); checkSetup(); $('ai').open = true; $('ai-check').hidden = false; $('ai-check').open = true;
+  const left = await remove().catch(() => -1); await showStored(); checkSetup(); if (!$('settings').open) $('settings').showModal(); $('ai').open = true; $('ai-check').hidden = false; $('ai-check').open = true;
   put($('ai-result'), left === 0 ? 'Deleted. The page looked again and found none of it left.' : 'Some of it could not be deleted. Close other tabs of this site and try again.'); $('ai-result').classList.toggle('bad', left !== 0);
   if (working) say(t('Stopped, because the AI was deleted.'));
 };
 // --- as an app ------------------------------------------------------------------
 const appNote = async () => { const all = canKeep && !(await missing().catch(() => [1])).length; put($('app-note'), offline && all ? 'Ready to work without internet.' : offline ? 'To use Studio without internet, press the green button at the top once.' : 'Not ready for use without internet yet. Keep the page open a moment.'); };
+$('gear').onclick = () => $('settings').showModal(); $('settings-close').onclick = () => $('settings').close(); $('settings').onclick = (e) => { if (e.target === $('settings')) $('settings').close(); }; // a press next to it closes it
 $('app').hidden = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); offer = e; $('app-go').hidden = false; $('app-steps').hidden = true; });
 $('app-go').onclick = async () => { const e = offer; offer = null; if (!e) return; e.prompt(); await e.userChoice; $('app-go').hidden = true; $('app-steps').hidden = false; };
-addEventListener('appinstalled', () => { $('app').hidden = true; say(t('Installed. Look for the Hrmm icon.')); });
+addEventListener('appinstalled', () => { $('app').hidden = true; say(t('Installed. Look for the villager-talker icon.')); });
 
 $('ai-site').textContent = location.hostname; forgetOld().catch(() => {});
 
@@ -347,7 +348,7 @@ async function ask(text) {
 $('ask').onsubmit = (e) => { e.preventDefault(); const v = $('ask-text').value; if (!v.trim()) return; $('ask-text').value = ''; ask(v); };
 $('bag-reset').onclick = () => { try { localStorage.removeItem('hrmm-bag'); } catch { /* private window */ } leaveChat(); showBag(); openShop(); };
 async function enterChat() {
-  await names; showBag(); if (!$('log').children.length) { bubble('him', t('Hrmm! A customer! Buying or selling? You can also ask me about Minecraft.')); chips([t('Show me your trades'), t('What do you buy?'), t('How do I find diamonds?')]); }
+  await names; showBag(); if (!$('log').children.length) { bubble('him', t('Hummm! A customer! Buying or selling? You can also ask me about Minecraft.')); chips([t('Show me your trades'), t('What do you buy?'), t('How do I find diamonds?')]); }
   if (canKeep && !(await missing(CHAT[lang()]).catch(() => [])).length && !$('chat').hidden) openShop();
 }
 
@@ -356,24 +357,25 @@ const sky = (to) => { document.documentElement.dataset.mode = to; document.query
 const how = (to) => { for (const r of document.querySelectorAll('[name=how]')) { r.checked = r.value === to; $(`how-${r.value}`).hidden = r.value !== to; } };
 for (const r of document.querySelectorAll('[name=how]')) r.onchange = () => { stopRec(); how(r.value); };
 function show(to) {
-  stopLive(); stopRec(); stopPlay(); leaveChat(); if (!busy) say(''); sky(to); scene?.dusk(to === 'studio'); $('extra').hidden = to !== 'studio'; $('tune').hidden = to === 'chat' || to === 'pack'; if (to !== 'studio') wanted(null);
+  stopLive(); stopRec(); stopPlay(); leaveChat(); if (!busy) say(''); sky(to); scene?.place(to); scene?.who(to === 'studio' ? who() : 'news'); $('extra').hidden = to !== 'studio'; $('tune').hidden = to === 'chat' || to === 'pack'; if (to !== 'studio') wanted(null);
   for (const k of tabs) { const on = k === to; $(k).hidden = !on; $(`tab-${k}`).setAttribute('aria-selected', on); $(`tab-${k}`).tabIndex = on ? 0 : -1; }
   if (to === 'chat') enterChat(); if (to === 'pack') drawPack();
 }
 for (const k of tabs) {
-  $(`tab-${k}`).onclick = () => { if ($(k).hidden) show(k); };
+  $(`tab-${k}`).onclick = () => { if ($(k).hidden) show(k); scrollTo(0, 0); };
   $(`tab-${k}`).onkeydown = (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { const o = tabs[(tabs.indexOf(k) + (e.key === 'ArrowLeft' ? tabs.length - 1 : 1)) % tabs.length]; show(o); $(`tab-${o}`).focus(); } };
 }
 // --- your Minecraft pack ------------------------------------------------------
-let pack = null, target = null, addTo = null, made = null;
+let pack = null, target = null, addTo = null, made = null, shown = MOMENTS[0];
 const fresh = () => ({ name: t('My Villager Pack'), off: [], clips: [] }), ready4 = () => (pack ? Promise.resolve() : loadPack().catch(() => null).then((p) => { pack ??= p ?? fresh(); }));
 const saved = () => savePack(pack).catch((e) => console.warn('The pack could not be kept.', e));
-function wanted(m) { target = m; $('for-pack').hidden = !m; if (m) put($('for-name'), m.name); put($('to-pack'), m ? 'Add to my pack' : 'Add to my Minecraft pack'); }
+function wanted(m) { target = m; $('for-pack').hidden = !m; if (m) put($('for-name'), m.name); put($('to-pack'), m ? 'Add to my pack' : 'Add to my Minecraft pack'); $('to-pack').classList.toggle('main', !!m); }
 $('for-stop').onclick = () => show('pack');
 const button = (text, fn, cls = '') => { const b = document.createElement('button'); put(b, text); b.className = cls; b.onclick = fn; return b; };
 async function drawPack() {
   await ready4(); $('pack-name').value = pack.name; made = null; $('pack-share').hidden = true;
-  $('moments').replaceChildren(...MOMENTS.map((m) => {
+  $('picks').replaceChildren(...MOMENTS.map((m) => { const b = button(m.name, () => { shown = m; stopPlay(); drawPack(); }), n = pack.clips.filter((c) => c.to === m.id).length + m.old.filter((o) => !pack.off.includes(o)).length, s = document.createElement('small'); s.textContent = n > 1 ? t('{n} sounds', { n }) : n ? t('1 sound') : t('silent'); b.setAttribute('aria-pressed', m === shown); b.append(s); return b; }));
+  $('moments').replaceChildren(...[shown].map((m) => {
     const card = document.createElement('div'), h = document.createElement('h3'), hint = document.createElement('p'), list = document.createElement('ul'), row = document.createElement('div'); card.className = 'card moment'; put(h, m.name); put(hint, m.hint); hint.className = 'hint'; row.className = 'row';
     for (const c of pack.clips.filter((k) => k.to === m.id)) {
       const li = document.createElement('li'), name = document.createElement('span'), ear = document.createElement('button'), gone = document.createElement('button'), face = document.createElement('canvas'); ear.className = 'play'; ear.setAttribute('aria-label', t('Play {n}', { n: c.name })); face.width = face.height = 1; name.textContent = c.name;
@@ -391,10 +393,10 @@ $('to-which').querySelector('.picks').append(...MOMENTS.map((m) => button(m.name
 $('to-pack').onclick = () => { if (target) keepFor(target); else $('to-which').hidden = !$('to-which').hidden; };
 async function keepFor(m) {
   if (!output) return; await ready4(); const n = pack.clips.filter((c) => c.to === m.id).length + 1, name = take === 'villager-says' ? $('words').value.trim() || t('Sound {n}', { n }) : take === 'villager' ? t('Sound {n}', { n }) : take.replace(/-villager$/, '');
-  try { await addClip(m, name, output.x, output.sr); show('pack'); say(t('Added to your pack.')); } catch { say(t('This sound is empty.'), true); }
+  try { await addClip(m, name, output.x, output.sr); shown = m; show('pack'); say(t('Added to your pack.')); } catch { say(t('This sound is empty.'), true); }
 }
 $('pack-file').onchange = async () => {
-  const list = [...$('pack-file').files], m = addTo; $('pack-file').value = ''; let bad = 0; if (!m || !list.length) return; say(t('Opening {n}…', { n: list[0].name }));
+  const list = [...$('pack-file').files], m = addTo; $('pack-file').value = ''; let bad = 0; shown = m ?? shown; if (!m || !list.length) return; say(t('Opening {n}…', { n: list[0].name }));
   for (const f of list) try { const b = await new OfflineAudioContext(1, 1, SR).decodeAudioData(await f.arrayBuffer()), n = Math.min(b.length, 60 * b.sampleRate), x = new Float32Array(n); for (let c = 0; c < b.numberOfChannels; c++) { const d = b.getChannelData(c); for (let i = 0; i < n; i++) x[i] += d[i] / b.numberOfChannels; } await addClip(m, f.name.replace(/\.[^.]+$/, ''), x, b.sampleRate); } catch { bad++; }
   await drawPack(); say(bad ? t('That file could not be read as audio. Try a WAV, MP3 or M4A.') : t('Added to your pack.'), !!bad);
 };
@@ -404,7 +406,7 @@ $('pack-go').onclick = async () => {
   await ready4(); if (!pack.clips.length && !pack.off.length) return say(t('Add or remove a sound first.'), true); $('pack-go').disabled = true;
   try {
     const clips = []; for (const [i, c] of pack.clips.entries()) { say(t('Packing sound {a} of {b}…', { a: i + 1, b: pack.clips.length })); await new Promise((ok) => setTimeout(ok)); clips.push({ to: c.to, seconds: c.pcm.length / c.sr, ogg: await toOgg(Float32Array.from(c.pcm, (v) => v / 32767), c.sr) }); }
-    const all = files({ name: pack.name, off: pack.off, clips }, t('Made with Hrmm')), icon = await fetch('icons/192.png').then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null); if (icon) all['pack.png'] = new Uint8Array(icon);
+    const all = files({ name: pack.name, off: pack.off, clips }, t('Made with villager-talker')), icon = await fetch('icons/192.png').then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null); if (icon) all['pack.png'] = new Uint8Array(icon);
     made = new File([zip(all)], `${pack.name.normalize('NFD').replace(/[^\w -]+/g, '').trim().replace(/\s+/g, '_') || 'Villager_Pack'}.zip`, { type: 'application/zip' }); $('pack-share').hidden = !navigator.canShare?.({ files: [made] });
     const a = document.createElement('a'); a.href = URL.createObjectURL(made); a.download = made.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4); $('pack-how').open = true; say(t('Your pack is ready: {n}', { n: made.name })); scene?.cheer();
   } catch (e) { console.warn('The pack failed.', e); say(t('The pack could not be made here. Reload the page and try again.'), true); }
@@ -421,7 +423,7 @@ sky('studio');
 // --- stage --------------------------------------------------------------------
 const sense = () => ({ level: face.level || 0, mouth: face.mouth || 0, pitch: tone(face.f0) * 2 - 0.9, busy: !!worker || thinking });
 // The page works without 3D; a browser that lacks it just gets the plain sky.
-import('./scene.js').then((m) => { scene = m.startScene($('world'), sense); scene.dusk(!$('studio').hidden); }).catch((e) => console.warn('No 3D scene:', e.message));
+import('./scene.js').then((m) => { scene = m.startScene($('world'), sense); scene.place(tabs.find((k) => !$(k).hidden)); scene.who(who()); }).catch((e) => console.warn('No 3D scene:', e.message));
 const rib = $('ribbon'), rg = rib.getContext('2d'), past = Array(90).fill(null); let tickAt = 0;
 (function roll(now) {
   requestAnimationFrame(roll); if (now - tickAt < 33) return; tickAt = now;

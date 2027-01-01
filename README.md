@@ -1,4 +1,4 @@
-# Hrmm: villager voice changer
+# villager-talker: villager voice changer
 
 Talk like a Minecraft villager, entirely in the browser.
 
