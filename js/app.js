@@ -2,7 +2,7 @@ import { readGrunts } from './grunts.js';
 import { encodeWav } from './engine.js';
 import * as library from './library.js';
 import { JOBS, lipsOf } from './pack-mods.js';
-import { MOMENTS, files, zip, toOgg, tidyClip, loadPack, savePack } from './pack.js';
+import { MOMENTS, halfSpeed, files, zip, toOgg, tidyClip, loadPack, savePack } from './pack.js';
 import { readModel } from './net.js';
 import { t, num, MB, put, speak } from './words.js';
 import { stored, missing, install, remove, forgetOld, sizeOf, SPEECH, NEEDS, CHAT, ALL } from './voice-store.js';
@@ -403,6 +403,8 @@ function jobPicker(c) { // who says it: everyone, or the jobs you tick
   const draw4 = () => { top.textContent = t('Who: {n}', { n: whose(c) }); all.setAttribute('aria-pressed', !c.jobs?.length); for (const [j, b] of chips) b.setAttribute('aria-pressed', !!c.jobs?.includes(j)); }, paint = () => { draw4(); stale(); saved(); };
   box.className = 'who'; grid.className = 'jobs'; grid.append(all, ...chips.map(([, b]) => b)); box.append(top, grid); draw4(); return box;
 }
+const SET = { lips: true, style: 'lively', often: 'normal' }; // how the pack is made
+$('pack-set').onchange = async (e) => { await ready4(); const r = e.target; pack.set = { ...SET, ...pack.set, ...(r.id === 'set-lips' ? { lips: r.checked } : { [r.name.slice(4)]: r.value }) }; saved(); drawPack(); };
 const stale = () => { made = null; $('pack-share').hidden = true; };
 let pack = null, target = null, addTo = null, made = null, shown = MOMENTS[0];
 const fresh = () => ({ name: t('My Villager Pack'), off: [], clips: [] }), ready4 = () => (pack ? Promise.resolve() : loadPack().catch(() => null).then((p) => { pack ??= p ?? fresh(); }));
@@ -411,7 +413,7 @@ function wanted(m) { target = m; $('for-pack').hidden = !m; if (m) put($('for-na
 $('for-stop').onclick = () => show('pack');
 const button = (text, fn, cls = '') => { const b = document.createElement('button'); put(b, text); b.className = cls; b.onclick = fn; return b; };
 async function drawPack() {
-  await ready4(); $('pack-name').value = pack.name; stale();
+  await ready4(); $('pack-name').value = pack.name; stale(); pack.set = { ...SET, ...pack.set }; $('set-lips').checked = pack.set.lips; for (const k of ['style', 'often']) for (const r of document.querySelectorAll(`[name=set-${k}]`)) { r.checked = r.value === pack.set[k]; r.disabled = !pack.set.lips; }
   $('picks').replaceChildren(...MOMENTS.map((m) => { const b = button(m.name, () => { shown = m; stopPlay(); drawPack(); }), n = pack.clips.filter((c) => c.to === m.id).length + m.old.filter((o) => !pack.off.includes(o)).length, s = document.createElement('small'); s.textContent = n > 1 ? t('{n} sounds', { n }) : n ? t('1 sound') : t('silent'); b.setAttribute('aria-pressed', m === shown); b.append(s); return b; }));
   $('moments').replaceChildren(...[shown].map((m) => {
     const card = document.createElement('div'), h = document.createElement('h3'), hint = document.createElement('p'), list = document.createElement('ul'), row = document.createElement('div'); card.className = 'card moment'; put(h, m.name); put(hint, m.hint); hint.className = 'hint'; row.className = 'row';
@@ -452,9 +454,9 @@ $('pack-new').onclick = () => { if (!confirm(t('Remove all your sounds from this
 $('pack-go').onclick = async () => {
   await ready4(); if (!pack.clips.length && !pack.off.length) return say(t('Add or remove a sound first.'), true); $('pack-go').disabled = true;
   try {
-    const clips = []; for (const [i, c] of pack.clips.entries()) { say(t('Packing sound {a} of {b}…', { a: i + 1, b: pack.clips.length })); await new Promise((ok) => setTimeout(ok)); const x = Float32Array.from(c.pcm, (v) => v / 32767); clips.push({ to: c.to, jobs: c.jobs ?? [], seconds: x.length / c.sr, lips: lipsOf(x, c.sr), ogg: await toOgg(x, c.sr) }); }
+    const clips = []; for (const [i, c] of pack.clips.entries()) { say(t('Packing sound {a} of {b}…', { a: i + 1, b: pack.clips.length })); await new Promise((ok) => setTimeout(ok)); const x = Float32Array.from(c.pcm, (v) => v / 32767); clips.push({ to: c.to, jobs: c.jobs ?? [], seconds: x.length / c.sr, lips: lipsOf(x, c.sr), ogg: await (({ x: y, sr }) => toOgg(y, sr))(halfSpeed(x, c.sr)) }); }
     const quiet = await toOgg(new Float32Array(4410), 44100);
-    const all = files({ name: pack.name, off: pack.off, clips }, t('Made with villager-talker'), quiet), icon = await fetch('icons/192.png').then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null); if (icon) all['pack.png'] = new Uint8Array(icon);
+    const all = files({ name: pack.name, off: pack.off, clips, set: pack.set }, t('Made with villager-talker'), quiet), icon = await fetch('icons/192.png').then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null); if (icon) all['pack.png'] = new Uint8Array(icon);
     made = new File([zip(all)], `${pack.name.normalize('NFD').replace(/[^\w -]+/g, '').trim().replace(/\s+/g, '_') || 'Villager_Pack'}.zip`, { type: 'application/zip' }); $('pack-share').hidden = !navigator.canShare?.({ files: [made] });
     const a = document.createElement('a'); a.href = URL.createObjectURL(made); a.download = made.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4); $('pack-how').open = true; say(t('Your pack is ready: {n}', { n: made.name })); scene?.cheer(); showMods(t('Your pack is ready: {n}', { n: made.name }));
   } catch (e) { console.warn('The pack failed.', e); say(t('The pack could not be made here. Reload the page and try again.'), true); }

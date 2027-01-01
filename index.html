@@ -10,7 +10,7 @@
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="manifest" href="app.webmanifest">
 <link rel="apple-touch-icon" href="icons/192.png">
-<link rel="stylesheet" href="style.css?v=0.27.0">
+<link rel="stylesheet" href="style.css?v=0.28.0">
 </head>
 <body>
 <header>
@@ -20,7 +20,7 @@
     <label lang="fr"><input type="radio" name="lang" value="fr"><span>FR</span></label>
   </div>
   <button id="gear" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>
-  <span id="version">v0.27.0</span>
+  <span id="version">v0.28.0</span>
 </header>
 
 <div id="stage">
@@ -137,6 +137,12 @@
     <div id="moments"></div>
     <div class="card" id="make">
       <label for="pack-name">Name of the pack</label><input id="pack-name" class="line" type="text" maxlength="40" autocomplete="off" value="My Villager Pack">
+      <details id="pack-set" open><summary>Creation settings</summary>
+        <label class="check"><input type="checkbox" id="set-lips" checked> <span>Moving lips and head (with the 3 mods)</span></label>
+        <p class="hint">Turn this off to keep the villagers of another pack, like Fresh Animations. Your sounds stay.</p>
+        <fieldset><legend>How he moves</legend><div class="seg small"><label><input type="radio" name="set-style" value="calm"><span>Calm</span></label><label><input type="radio" name="set-style" value="lively" checked><span>Like a cartoon</span></label></div></fieldset>
+        <fieldset><legend>How often he talks</legend><div class="seg small"><label><input type="radio" name="set-often" value="rare"><span>Rarely</span></label><label><input type="radio" name="set-often" value="normal" checked><span>Normal</span></label><label><input type="radio" name="set-often" value="often"><span>Often</span></label></div></fieldset>
+      </details>
       <button id="pack-go" class="main">Create the pack</button>
       <div class="row"><button id="pack-share" hidden>Share</button><button id="pack-new">Start over</button></div>
       <button id="mods-open" class="plain">Moving lips and job voices: what you need</button>
@@ -193,14 +199,14 @@
   <div class="row"><h2 id="mods-title">For better results, add 3 free mods</h2><button id="mods-close">Close</button></div>
   <div class="card"><p id="mods-done" role="status" hidden></p>
     <p>Your pack works without mods. Minecraft alone cannot move lips, so with these mods the same pack does more:</p>
-    <ul class="gains"><li>His mouth opens in time with your sounds, and only for the villager who talks.</li><li>Each job says its own lines at every moment. Without the mods, you hear a job's "Talking" lines only while he works.</li></ul></div>
+    <ul class="gains"><li>His mouth, brows, head and arms move with your sounds, and only for the villager who talks.</li><li>Children never say your lines. Minecraft alone cannot tell them apart.</li><li>Each job says its own lines at every moment. Without the mods, you hear a job's "Talking" lines only while he works.</li></ul></div>
   <div class="card links"><a href="https://modrinth.com/mod/entitytexturefeatures" target="_blank" rel="noopener"><b>Entity Texture Features</b> <small>ETF</small></a><a href="https://modrinth.com/mod/entity-model-features" target="_blank" rel="noopener"><b>Entity Model Features</b> <small>EMF</small></a><a href="https://modrinth.com/mod/esf" target="_blank" rel="noopener"><b>Entity Sound Features</b> <small>ESF</small></a></div>
-  <div class="card"><ol><li>Install Fabric or NeoForge for your Minecraft version.</li><li>Download the three mods for that same version. You need all three.</li><li>Put them in the "mods" folder of Minecraft, then turn on your pack.</li></ol></div>
+  <div class="card"><ol><li>Install Fabric or NeoForge for your Minecraft version.</li><li>Download the three mods for that same version. You need all three: if one is missing, nobody moves.</li><li>Put them in the "mods" folder of Minecraft, then turn on your pack.</li></ol></div>
 </dialog>
 <dialog id="shelf" class="sheet" aria-labelledby="shelf-title">
   <div class="row"><h2 id="shelf-title">From my library</h2><button id="shelf-close">Close</button></div>
   <div class="card"><p class="hint" id="shelf-note"></p><ul id="shelf-list"></ul></div>
 </dialog>
-<script type="module" src="js/app.js?v=0.27.0"></script>
+<script type="module" src="js/app.js?v=0.28.0"></script>
 </body>
 </html>

@@ -5,7 +5,7 @@ Talk like a Minecraft villager, entirely in the browser.
 - **Instant**: hear yourself live, about 42 ms of processing (67 ms with the AI voice) plus your device's own delay.
 - **Studio**: record or open a clip (up to 2 minutes). It hears the whole clip first, shapes the melody of every phrase, and exports a WAV. You can also type what he should say, and choose English or French.
 - **Library**: give a sound a name and save it. Only the villager is kept, only in this browser. Play, rename, share, download or delete it later.
-- **Pack**: make a Minecraft Java resource pack. Every sound is for everyone or for the jobs you tick. It works without mods. With [ETF](https://modrinth.com/mod/entitytexturefeatures), [EMF](https://modrinth.com/mod/entity-model-features) and [ESF](https://modrinth.com/mod/esf), the same pack also moves the lips of the villager who talks (`js/pack-mods.js`).
+- **Pack**: make a Minecraft Java resource pack. Every sound is for everyone or for the jobs you tick. It works without mods. With [ETF](https://modrinth.com/mod/entitytexturefeatures), [EMF](https://modrinth.com/mod/entity-model-features) and [ESF](https://modrinth.com/mod/esf), the same pack also moves the face, head and arms of the villager who talks, and children never use your sounds (`js/pack-mods.js`).
 
 ## Put it on GitHub Pages
 
@@ -76,7 +76,7 @@ Only numbers are stored. No recordings, game audio or game artwork are included.
 
 **How the chat speaks** (`js/chat-voice.js`). His fixed answers were recorded ahead of time in the Studio voice (`training/chat_lines.mjs`), so they start at once. Offers and wiki answers are made on the spot with the Instant voice, and only start when the rest is sure to be ready in time. Noises such as "hrmm", "orgggg" or "grrr" become his real grunts, stretched words ("noooo") get their normal length, and silences longer than 0.16 s are cut.
 
-**The Minecraft pack** (`js/pack.js`). The Pack tab makes a resource pack for Java Edition 1.20 and newer: your own sounds for each moment (talking, trading, yes, no, hurt, dying), and the game's own sounds kept or removed one by one. No game audio is included; kept sounds are only named. Sounds are written as Ogg Vorbis by [wasm-media-encoders](https://github.com/arseneyr/wasm-media-encoders) (MIT), and the unfinished pack stays in the browser.
+**The Minecraft pack** (`js/pack.js`). The Pack tab makes a resource pack for Java Edition 1.20 and newer: your own sounds for each moment (talking, trading, yes, no, hurt, dying), and the game's own sounds kept or removed one by one. No game audio is included; kept sounds are only named. The game plays villagers at a random speed (and children faster still), so each sound is stored at half speed and asks for four times: the game stops at twice, always, and the voice is never bent. Sounds are written as Ogg Vorbis by [wasm-media-encoders](https://github.com/arseneyr/wasm-media-encoders) (MIT), and the unfinished pack stays in the browser.
 
 **The wiki** (`js/wiki.js`). A question he has no answer to is sent to the Minecraft Wiki (English or French). The page reads the best matching articles in full, tables included, and picks the sentence or fact that fits. Each answer links to its page; the text is from the Minecraft Wiki, CC BY-NC-SA.
 

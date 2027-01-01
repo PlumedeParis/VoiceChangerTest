@@ -1,6 +1,6 @@
 // Makes a Minecraft (Java Edition) resource pack with your own villager sounds.
 // Names and files checked against the game's own sounds.json in 1.20, 1.21.8 and 26.4.1.
-import { GAME, JOBS, WORK, model } from './pack-mods.js';
+import { GAME, JOBS, WORK, model, mouthPicture } from './pack-mods.js';
 export const MOMENTS = [
   { id: 'talk', name: 'Talking', hint: 'Now and then, all day long', events: ['ambient'], old: ['idle1', 'idle2', 'idle3'] },
   { id: 'trade', name: 'Trading', hint: 'While you look at his trades', events: ['trade'], old: ['haggle1', 'haggle2', 'haggle3'] },
@@ -10,30 +10,38 @@ export const MOMENTS = [
   { id: 'dead', name: 'Dying', hint: 'When he dies', events: ['death'], old: ['death'] },
 ];
 const FIRST = 15, LAST = 999; // pack numbers: 15 is Minecraft 1.20; the end is left open, so newer versions accept it too
-// pack: { name, off: ['idle1', …], clips: [{ to, ogg, seconds, lips, jobs: ['farmer', …] or none for everyone }] }, quiet: a silent sound
-export function files(pack, about = '', quiet = null) {
-  const json = (x) => new TextEncoder().encode(JSON.stringify(x, null, 1)), text = (l) => new TextEncoder().encode(`${l.join('\n')}\n`), out = {}, sounds = {}, off = new Set(pack.off), V = 'entity.villager.', esf = 'assets/minecraft/esf/entity/villager/', count = {};
+// pack: { name, off: ['idle1', …], clips: [{ to, ogg, seconds, lips, jobs: ['farmer', …] or none for everyone }], set: { lips, style, often } }, quiet: a silent sound
+export function files(pack, about = '', quiet = new Uint8Array()) {
+  const json = (x) => new TextEncoder().encode(JSON.stringify(x, null, 1)), text = (l) => new TextEncoder().encode(`${l.join('\n')}\n`), out = {}, sounds = {}, off = new Set(pack.off), V = 'entity.villager.', esf = 'assets/minecraft/esf/entity/villager/', count = {}, set = { lips: true, style: 'lively', often: 'normal', ...pack.set };
   out['pack.mcmeta'] = json({ pack: { description: `${pack.name}${about ? `\n${about}` : ''}`, pack_format: FIRST, supported_formats: [FIRST, LAST], min_format: FIRST, max_format: LAST } });
-  const clips = pack.clips.map((c) => { const n = (count[c.to] = (count[c.to] ?? 0) + 1), path = `villager/${c.to}${n}`; out[`assets/villager_talker/sounds/${path}.ogg`] = c.ogg; return { ...c, jobs: c.jobs ?? [], id: `villager_talker.${c.to}${n}`, sound: c.seconds > 10 ? { name: `villager_talker:${path}`, stream: true } : `villager_talker:${path}` }; });
-  const named = (x) => (typeof x === 'string' ? { name: x } : x), working = JOBS.filter((j) => clips.some((c) => c.jobs.includes(j)));
+  const clips = pack.clips.map((c) => { const n = (count[c.to] = (count[c.to] ?? 0) + 1), path = `villager/${c.to}${n}`; out[`assets/villager_talker/sounds/${path}.ogg`] = c.ogg; return { ...c, jobs: c.jobs ?? [], id: `villager_talker.${c.to}${n}`, sound: { name: `villager_talker:${path}`, pitch: STEADY, ...(c.seconds > 10 ? { stream: true } : {}) } }; });
+  const named = (name) => ({ name }), working = JOBS.filter((j) => clips.some((c) => c.jobs.includes(j))), silence = 'villager_talker:villager/quiet', hush = () => { out['assets/villager_talker/sounds/villager/quiet.ogg'] = quiet; return [named(silence)]; };
   for (const m of MOMENTS) {
-    const here = clips.filter((c) => c.to === m.id), all = here.filter((c) => !c.jobs.length), jobs = working.filter((j) => here.some((c) => c.jobs.includes(j)));
-    if (all.length || m.old.some((o) => off.has(o))) for (const e of m.events) sounds[V + e] = { replace: true, subtitle: `subtitles.${V}${e}`, sounds: [...m.old.filter((o) => !off.has(o)).map((o) => `mob/villager/${o}`), ...all.map((c) => c.sound)] }; // untouched: the game's own
-    if (m.id !== 'talk' && jobs.length) for (const e of m.events) { // with the mods: a job with its own sounds says those, and the ones for everyone
-      out[`${esf}${e}.properties`] = text(jobs.flatMap((j, i) => [`sounds.${i + 1}=${i + 2}`, `professions.${i + 1}=${j}`]));
-      jobs.forEach((j, i) => { out[`${esf}${e}${i + 2}.json`] = json({ sounds: here.filter((c) => !c.jobs.length || c.jobs.includes(j)).map((c) => named(c.sound)) }); });
+    const here = clips.filter((c) => c.to === m.id), all = here.filter((c) => !c.jobs.length), jobs = working.filter((j) => here.some((c) => c.jobs.includes(j))), left = m.old.filter((o) => !off.has(o)).map((o) => `mob/villager/${o}`), self = set.lips && m.id === 'talk';
+    const changed = all.length || left.length < m.old.length; if (!changed && !jobs.length && !self) continue; // untouched: the game's own
+    for (const e of m.events) {
+      if (changed) sounds[V + e] = { replace: true, subtitle: `subtitles.${V}${e}`, sounds: [...left, ...all.map((c) => c.sound)] };
+      // with the mods, the first rule that fits wins: children keep the game's own sounds, then each job, then everyone
+      const rules = [], put = (when, list) => { const n = rules.length + 1; rules.push([`sounds.${n}=${n + 1}`, `${when[0]}.${n}=${when[1]}`]); out[`${esf}${e}${n + 1}.json`] = json({ sounds: list }); };
+      put(['baby', 'true'], left.length ? left.map(named) : hush());
+      if (self) put(['baby', 'false'], hush()); // he starts his lines from his model: or he would talk twice
+      else for (const j of jobs) put(['professions', j], here.filter((c) => !c.jobs.length || c.jobs.includes(j)).map((c) => c.sound));
+      out[`${esf}${e}.properties`] = text(rules.flat());
     }
   }
-  const talk = clips.filter((c) => c.to === 'talk'), line = (c) => ({ id: c.id, seconds: c.seconds, lips: c.lips ?? [0, 0.8, 0.8, 0] }), speak = (id, sound) => { sounds[id] = { subtitle: `subtitles.${V}ambient`, sounds: [sound] }; };
+  const talk = clips.filter((c) => c.to === 'talk'), line = (c) => ({ id: c.id, seconds: c.seconds, lips: c.lips ?? GAME.idle2.lips }), speak = (id, sound) => { sounds[id] = { subtitle: `subtitles.${V}ambient`, sounds: [sound] }; };
   // without the mods, a job can only be told apart while he works: his lines are heard there too
   for (const j of working.filter((k) => WORK[k])) { const own = talk.filter((c) => c.jobs.includes(j)); if (!own.length) continue; const e = `work_${j}`; sounds[V + e] = { sounds: own.map((c) => c.sound) }; out[`${esf}${e}.properties`] = text(['sounds.1=2']); out[`${esf}${e}2.json`] = json({ sounds: WORK[j] }); }
-  if (quiet) { // with the mods: lips, and each villager starts his own lines
-    const old = MOMENTS[0].old.filter((o) => !off.has(o)), game = old.map((o) => ({ id: `villager_talker.${o}`, ...GAME[o] })), all = talk.filter((c) => !c.jobs.length), cem = 'assets/minecraft/emf/cem/villager';
+  if (set.lips) { // with the mods: lips, and each villager starts his own lines
+    const old = MOMENTS[0].old.filter((o) => !off.has(o)), game = old.map((o) => ({ id: `villager_talker.${o}`, ...GAME[o] })), cem = 'assets/minecraft/emf/cem/villager', hears = (c, j) => !c.jobs.length || c.jobs.includes(j);
     old.forEach((o) => speak(`villager_talker.${o}`, `mob/villager/${o}`)); for (const c of talk) speak(c.id, c.sound);
-    out[`${cem}.jem`] = json(model([...game, ...all.map(line)])); const jobs = working.filter((j) => talk.some((c) => c.jobs.includes(j)));
-    jobs.forEach((j, i) => { out[`${cem}${i + 2}.jem`] = json(model(talk.filter((c) => !c.jobs.length || c.jobs.includes(j)).map(line))); });
-    if (jobs.length) out[`${cem}.properties`] = text([...jobs.flatMap((j, i) => [`models.${i + 1}=${i + 2}`, `professions.${i + 1}=${j}`]), `models.${jobs.length + 1}=1`]);
-    out['assets/villager_talker/sounds/villager/quiet.ogg'] = quiet; out[`${esf}ambient.properties`] = text(['sounds.1=2', 'baby.1=false']); out[`${esf}ambient2.json`] = json({ sounds: [{ name: 'villager_talker:villager/quiet' }] }); // or he would talk twice
+    const body = (first, j) => { // a moment with a single sound: his lips say exactly that one
+      const own = {}; for (const m of MOMENTS.slice(1)) { const mine = clips.filter((c) => c.to === m.id && hears(c, j)), alone = mine.some((c) => c.jobs.length) || m.old.every((o) => off.has(o)); if (alone && mine.length === 1) for (const e of m.events) own[e] = line(mine[0]); }
+      return json(model([...first, ...talk.filter((c) => hears(c, j)).map(line)], { ...set, own }));
+    };
+    out[`${cem}.jem`] = body(game, null); working.forEach((j, i) => { out[`${cem}${i + 2}.jem`] = body(talk.some((c) => c.jobs.includes(j)) ? [] : game, j); });
+    if (working.length) out[`${cem}.properties`] = text([...working.flatMap((j, i) => [`models.${i + 1}=${i + 2}`, `professions.${i + 1}=${j}`]), `models.${working.length + 1}=1`]);
+    out['assets/villager_talker/textures/entity/mouth.png'] = mouthPicture();
   }
   out['assets/minecraft/sounds.json'] = json(sounds); return out;
 }
@@ -55,9 +63,16 @@ export function tidyClip(x, sr) { // no silence around it, and as loud as the ga
   a = Math.max(0, a - pad); b = Math.min(x.length, b + pad); return Float32Array.from(x.subarray(a, b), (v) => v * 0.89 / top);
 }
 let encoder = null;
+// Minecraft plays a villager at a random speed (0.8 to 1.2, babies up to 1.7), which bends a voice. But it never goes past double speed.
+// So the sound is stored at half speed and asks for 4 times: the game always stops at exactly 2, and the voice is always right, without any mod.
+export const STEADY = 4;
+export function halfSpeed(x, sr) { // the same samples, called half as fast; low rates are first doubled, so no treble is lost
+  if (sr >= 32000) return { x, sr: sr / 2 }; const y = new Float32Array(x.length * 2), N = 16, h = Float32Array.from({ length: N }, (_, k) => { const t = k + 0.5; return (Math.sin(Math.PI * t) / (Math.PI * t)) * (0.5 + 0.5 * Math.cos(Math.PI * t / N)); });
+  for (let i = 0; i < x.length; i++) { let v = 0; for (let k = 0; k < N; k++) v += h[k] * ((x[i - k] ?? 0) + (x[i + 1 + k] ?? 0)); y[2 * i] = x[i]; y[2 * i + 1] = Math.max(-1, Math.min(1, v)); } return { x: y, sr };
+}
 export async function toOgg(x, sr, make) { // one ear only: the game places the sound around you
   const e = await (encoder ??= (make ? make() : import('../vendor/ogg/encoder.min.js').then(() => globalThis.WasmMediaEncoder.createEncoder('audio/ogg', new URL('../vendor/ogg/ogg.wasm', import.meta.url).href))).catch((err) => { encoder = null; throw err; }));
-  e.configure({ channels: 1, sampleRate: sr, vbrQuality: 5 }); const got = []; for (let i = 0; i < x.length; i += 16384) got.push(e.encode([x.subarray(i, i + 16384)]).slice()); got.push(e.finalize().slice());
+  e.configure({ channels: 1, sampleRate: sr, vbrQuality: 6 }); const got = []; for (let i = 0; i < x.length; i += 16384) got.push(e.encode([x.subarray(i, i + 16384)]).slice()); got.push(e.finalize().slice());
   const out = new Uint8Array(got.reduce((n, g) => n + g.length, 0)); let at = 0; for (const g of got) { out.set(g, at); at += g.length; } return out;
 }
 // Your unfinished pack is kept on this device, so leaving the page loses nothing.
