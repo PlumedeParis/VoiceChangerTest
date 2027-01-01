@@ -162,3 +162,4 @@ body.drag #frame { outline: 6px dashed var(--em); outline-offset: 4px; }
 .moment li.mine .who > summary { margin: 0; padding: 4px 4px 4px 8px; }
 #pack-set fieldset { border: 0; margin: 16px 0 0; padding: 0; min-width: 0; } #pack-set legend { padding: 0; margin-bottom: 6px; font-weight: 500; } #pack-set .seg { background: var(--well); } #pack-set .seg label { margin: 0; display: grid; } #pack-set:has(#set-lips:not(:checked)) fieldset { opacity: .5; } #pack-set { margin-bottom: 16px; }
 #pack-set .check { display: flex; align-items: center; gap: 12px; margin: 0; } #pack-set .check input { flex: none; }
+#picks + .hint { margin: 20px 0 10px; }

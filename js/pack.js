@@ -43,6 +43,7 @@ export function files(pack, about = '', quiet = new Uint8Array()) {
     if (working.length) out[`${cem}.properties`] = text([...working.flatMap((j, i) => [`models.${i + 1}=${i + 2}`, `professions.${i + 1}=${j}`]), `models.${working.length + 1}=1`]);
     out['assets/villager_talker/textures/entity/mouth.png'] = mouthPicture();
   }
+  out['villager-talker.json'] = json({ about: 'The game ignores this file. villager-talker reads it when you open the pack there again.', name: pack.name, off: [...off], set, clips: clips.map((c) => ({ to: c.to, name: c.name ?? c.to, jobs: c.jobs, file: `assets/villager_talker/sounds/${c.sound.name.split(':')[1]}.ogg` })) });
   out['assets/minecraft/sounds.json'] = json(sounds); return out;
 }
 const TABLE = Uint32Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });

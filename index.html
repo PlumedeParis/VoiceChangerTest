@@ -10,7 +10,7 @@
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="manifest" href="app.webmanifest">
 <link rel="apple-touch-icon" href="icons/192.png">
-<link rel="stylesheet" href="style.css?v=0.28.1">
+<link rel="stylesheet" href="style.css?v=0.29.0">
 </head>
 <body>
 <header>
@@ -20,7 +20,7 @@
     <label lang="fr"><input type="radio" name="lang" value="fr"><span>FR</span></label>
   </div>
   <button id="gear" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>
-  <span id="version">v0.28.1</span>
+  <span id="version">v0.29.0</span>
 </header>
 
 <div id="stage">
@@ -133,7 +133,8 @@
 
   <section id="pack" role="tabpanel" aria-labelledby="tab-pack" hidden>
     <div class="card"><h2>Your Minecraft pack</h2><p class="hint">Choose a moment and add your sounds. Each sound is for every villager, or only for the jobs you tick.</p>
-      <div id="picks" role="group" aria-label="When should he say it?"></div></div>
+      <div id="picks" role="group" aria-label="When should he say it?"></div>
+      <p class="hint">Have an older pack? Open its .zip: your sounds come back here, and you can build it again with everything new.</p><button id="pack-old">Open an old pack</button></div>
     <div id="moments"></div>
     <div class="card" id="make">
       <label for="pack-name">Name of the pack</label><input id="pack-name" class="line" type="text" maxlength="40" autocomplete="off" value="My Villager Pack">
@@ -149,6 +150,7 @@
       <p class="hint">Works in Minecraft Java Edition, from 1.20 to the newest version. Not for Bedrock (phones and consoles).</p>
       <details id="pack-how"><summary>How to put it in the game</summary><ol><li>In Minecraft, open Options, then Resource Packs, then press "Open Pack Folder".</li><li>Move the .zip file into that folder. Do not unzip it.</li><li>Go back to the game, press the arrow on the pack, then Done.</li></ol></details>
     </div>
+    <input type="file" id="pack-zip" accept=".zip,application/zip,application/x-zip-compressed" aria-label="Old pack" hidden>
     <input type="file" id="pack-file" accept="audio/*,video/*,.ogg" aria-label="Sounds for the pack" multiple hidden>
   </section>
 
@@ -207,6 +209,6 @@
   <div class="row"><h2 id="shelf-title">From my library</h2><button id="shelf-close">Close</button></div>
   <div class="card"><p class="hint" id="shelf-note"></p><ul id="shelf-list"></ul></div>
 </dialog>
-<script type="module" src="js/app.js?v=0.28.1"></script>
+<script type="module" src="js/app.js?v=0.29.0"></script>
 </body>
 </html>

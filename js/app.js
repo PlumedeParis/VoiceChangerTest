@@ -2,6 +2,7 @@ import { readGrunts } from './grunts.js';
 import { encodeWav } from './engine.js';
 import * as library from './library.js';
 import { JOBS, lipsOf } from './pack-mods.js';
+import { oggRate, readPack } from './pack-open.js';
 import { MOMENTS, halfSpeed, files, zip, toOgg, tidyClip, loadPack, savePack } from './pack.js';
 import { readModel } from './net.js';
 import { t, num, MB, put, speak } from './words.js';
@@ -435,9 +436,21 @@ async function openShelf(m) { // your saved sounds, one press each
 }
 $('shelf-close').onclick = () => $('shelf').close(); $('shelf').onclose = stopPlay; $('mods-close').onclick = () => $('mods').close();
 const showMods = (done = '') => { $('mods-done').hidden = !done; $('mods-done').textContent = done; $('mods').showModal(); $('mods').scrollTop = 0; }; $('mods-open').onclick = () => showMods();
-async function addClip(m, name, x, sr) { // kept as whole numbers, so a pack stays small on the device
-  await ready4(); const y = tidyClip(x, sr); if (!y) throw new Error('silent'); pack.clips.push({ to: m.id, name: name.slice(0, 60), sr, pcm: Int16Array.from(y, (v) => Math.max(-1, Math.min(1, v)) * 32767) }); await saved();
+function clipOf(to, name, x, sr) { // kept as whole numbers, so a pack stays small on the device
+  const y = tidyClip(x, sr); if (!y) throw new Error('silent'); return { to, name: name.slice(0, 60), sr, pcm: Int16Array.from(y, (v) => Math.max(-1, Math.min(1, v)) * 32767) };
 }
+async function addClip(m, name, x, sr) { await ready4(); pack.clips.push(clipOf(m.id, name, x, sr)); await saved(); }
+async function openPack(f) { // an older pack: its sounds come back here, ready to be built the new way
+  const b = $('pack-old'); b.disabled = true; say(t('Opening {n}…', { n: f.name }));
+  try {
+    await ready4(); const old = await readPack(new Uint8Array(await f.arrayBuffer())), clips = []; let bad = 0; if (!old.clips.length && !old.off.length) return say(t('No villager sounds found in this pack.'), true);
+    for (const [i, c] of old.clips.entries()) { say(t('Taking out sound {a} of {b}…', { a: i + 1, b: old.clips.length })); try { const raw = await c.get(), sr = oggRate(raw), a = await new OfflineAudioContext(1, 1, sr).decodeAudioData(raw.slice().buffer), n = Math.min(a.length, Math.round(60 * sr * c.speed)), x = new Float32Array(n); for (let k = 0; k < a.numberOfChannels; k++) { const d = a.getChannelData(k); for (let j = 0; j < n; j++) x[j] += d[j] / a.numberOfChannels; } clips.push({ ...clipOf(c.to, c.name, x, Math.round(sr * c.speed)), jobs: c.jobs }); } catch (e) { console.warn('A sound was left out.', c.name, e); bad++; } }
+    if (!clips.length && bad) return say(t('The sounds in this pack could not be read.'), true); if ((pack.clips.length || pack.off.length) && !confirm(t('Replace the pack you are making now with this one?'))) return say(t('Nothing was changed.'));
+    stopPlay(); pack = { name: old.name || fresh().name, off: old.off, clips, set: { ...SET, ...old.set } }; shown = MOMENTS.find((m) => clips.some((c) => c.to === m.id)) ?? MOMENTS[0]; await saved(); await drawPack();
+    say(bad ? t('{n} sounds are back, {bad} could not be read. Press "Create the pack" to rebuild it.', { n: clips.length, bad }) : clips.length === 1 ? t('1 sound is back. Press "Create the pack" to rebuild it.') : t('{n} sounds are back. Press "Create the pack" to rebuild it.', { n: clips.length }), !!bad);
+  } catch (e) { console.warn('The pack did not open.', e); say(t('This file could not be opened. Choose the .zip of a Minecraft pack.'), true); } finally { b.disabled = false; }
+}
+$('pack-old').onclick = () => $('pack-zip').click(); $('pack-zip').onchange = () => { const [f] = $('pack-zip').files; $('pack-zip').value = ''; if (f) openPack(f); };
 $('to-which').querySelector('.picks').append(...MOMENTS.map((m) => button(m.name, () => keepFor(m))));
 $('to-pack').onclick = () => { if (target) keepFor(target); else $('to-which').hidden = !$('to-which').hidden; };
 async function keepFor(m) {
@@ -454,7 +467,7 @@ $('pack-new').onclick = () => { if (!confirm(t('Remove all your sounds from this
 $('pack-go').onclick = async () => {
   await ready4(); if (!pack.clips.length && !pack.off.length) return say(t('Add or remove a sound first.'), true); $('pack-go').disabled = true;
   try {
-    const clips = []; for (const [i, c] of pack.clips.entries()) { say(t('Packing sound {a} of {b}…', { a: i + 1, b: pack.clips.length })); await new Promise((ok) => setTimeout(ok)); const x = Float32Array.from(c.pcm, (v) => v / 32767); clips.push({ to: c.to, jobs: c.jobs ?? [], seconds: x.length / c.sr, lips: lipsOf(x, c.sr), ogg: await (({ x: y, sr }) => toOgg(y, sr))(halfSpeed(x, c.sr)) }); }
+    const clips = []; for (const [i, c] of pack.clips.entries()) { say(t('Packing sound {a} of {b}…', { a: i + 1, b: pack.clips.length })); await new Promise((ok) => setTimeout(ok)); const x = Float32Array.from(c.pcm, (v) => v / 32767); clips.push({ to: c.to, name: c.name, jobs: c.jobs ?? [], seconds: x.length / c.sr, lips: lipsOf(x, c.sr), ogg: await (({ x: y, sr }) => toOgg(y, sr))(halfSpeed(x, c.sr)) }); }
     const quiet = await toOgg(new Float32Array(4410), 44100);
     const all = files({ name: pack.name, off: pack.off, clips, set: pack.set }, t('Made with villager-talker'), quiet), icon = await fetch('icons/192.png').then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null); if (icon) all['pack.png'] = new Uint8Array(icon);
     made = new File([zip(all)], `${pack.name.normalize('NFD').replace(/[^\w -]+/g, '').trim().replace(/\s+/g, '_') || 'Villager_Pack'}.zip`, { type: 'application/zip' }); $('pack-share').hidden = !navigator.canShare?.({ files: [made] });
@@ -466,7 +479,7 @@ $('pack-share').onclick = () => made && navigator.share({ files: [made] }).catch
 
 let over = 0;
 addEventListener('dragover', (e) => { e.preventDefault(); document.body.classList.add('drag'); clearTimeout(over); over = setTimeout(() => document.body.classList.remove('drag'), 200); });
-addEventListener('drop', (e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) { if ($('studio').hidden) show('studio'); openFile(f); } });
+addEventListener('drop', (e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (/\.zip$/i.test(f?.name)) { show('pack'); openPack(f); } else if (f) { if ($('studio').hidden) show('studio'); openFile(f); } });
 
 sky('studio');
 
